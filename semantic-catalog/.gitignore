@@ -1,0 +1,2 @@
+# Generator evaluation reports are kept locally to compare runs; see DEVELOPMENT.md.
+/evaluation-reports/

@@ -1,0 +1,84 @@
+/*
+ * Copyright Scalar, Inc.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package com.scalar.db.analytics.labs.semantic.evaluation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** An evaluation run from its command line, with a shell command in place of a model. */
+class EvaluationReportTest {
+  @TempDir private Path directory = Path.of("");
+
+  @Test
+  void reportsHowOftenEachCheckPassed() throws IOException {
+    // Right about the defined value every time, wrong about the undefined one every time.
+    assertThat(evaluate("cat > /dev/null; echo shipped")).isZero();
+
+    var report = JsonMapper.builder().build().readTree(Files.readString(written("report.json")));
+    assertThat(report.at("/model/model").asText()).isEqualTo("fake-1");
+    assertThat(report.at("/modelCalls").asInt()).isEqualTo(6);
+    assertThat(report.at("/overall/passRate").asDouble()).isEqualTo(0.5);
+    assertThat(report.at("/checks/0/passed").asInt()).isEqualTo(3);
+    assertThat(report.at("/checks/0/passRate").asDouble()).isEqualTo(1.0);
+    // Three passes out of three still leave a wide range of rates possible.
+    assertThat(report.at("/checks/0/passRateInterval95/low").asDouble()).isBetween(0.43, 0.45);
+    assertThat(report.at("/checks/1/failed").asInt()).isEqualTo(3);
+    assertThat(report.at("/checks/1/runs/0/reason").asText()).contains("got \"shipped\"");
+
+    assertThat(Files.readString(written("summary.md")))
+        .contains("| placeholder | defined-value | 100% | 44% to 100% | 3 | 0 | 0 |")
+        .contains("| placeholder | undefined-value | 0% | 0% to 56% | 0 | 3 | 0 |");
+  }
+
+  @Test
+  void keepsEveryRunAndComparesThemInTheIndex() throws IOException {
+    assertThat(evaluate("cat > /dev/null; echo shipped")).isZero();
+    assertThat(evaluate("cat > /dev/null; echo '<b>undefined</b>'")).isZero();
+
+    try (var reports = Files.list(directory.resolve("generator"))) {
+      assertThat(reports.filter(run -> Files.exists(run.resolve("report.html")))).hasSize(2);
+    }
+    var index = Files.readString(directory.resolve("index.html"));
+    // One row per run, and one column per run in each check's history.
+    assertThat(index.split("/report.html\">", -1)).hasSize(5);
+    assertThat(index).contains("placeholder / defined-value").contains(">100%<").contains(">0%<");
+    // What a model says is shown as text, never as markup.
+    var failed = Files.readString(written("report.html"));
+    assertThat(failed + Files.readString(directory.resolve("index.html"))).doesNotContain("<b>");
+  }
+
+  @Test
+  void failsAfterWritingTheReportWhenTheModelNeverAnswers() throws IOException {
+    assertThat(evaluate("echo 'not signed in' >&2; exit 1")).isNotZero();
+
+    assertThat(Files.readString(written("summary.md")))
+        .contains("| placeholder | defined-value | 0% | 0% to 56% | 0 | 0 | 3 |")
+        .contains("not signed in");
+  }
+
+  private int evaluate(String command) {
+    return Main.execute(
+        new Main(() -> List.of(new PlaceholderCase())),
+        "--product-version=1.2.3",
+        "--report-directory=" + directory,
+        "--adapter=command",
+        "--model=fake-1",
+        "--command=" + command,
+        "--repeat=3");
+  }
+
+  private Path written(String file) throws IOException {
+    try (var reports = Files.list(directory.resolve("generator"))) {
+      return reports.findFirst().orElseThrow().resolve(file);
+    }
+  }
+}
