@@ -9,6 +9,7 @@ import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 /**
  * A question with a known answer that a reader given only a proposed value must answer, so that a
@@ -24,6 +25,9 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
       """
       You read one statement from a data catalog and answer a question about the data it \
       describes. Use only the statement. Reply with the letter of one choice and nothing else.""";
+
+  /** One choice letter, alone or as "B)", "(B)", or "B.". */
+  private static final Pattern CHOICE = Pattern.compile("\\(?([A-Za-z])[).]?");
 
   public ReaderQuestion {
     choices = List.copyOf(choices);
@@ -43,8 +47,14 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
     } catch (LanguageModelException e) {
       return new Outcome.NoAnswer("the reader gave no answer: " + e.getMessage());
     }
-    var chosen = answer.isEmpty() ? "" : answer.substring(0, 1).toUpperCase(Locale.ROOT);
-    if (chosen.equals(letter(correct))) {
+    // Only a reply that is one offered letter is scored; reading a letter out of prose could
+    // take "Answer: B" for "A".
+    var matcher = CHOICE.matcher(answer);
+    if (!matcher.matches()
+        || matcher.group(1).toUpperCase(Locale.ROOT).charAt(0) - 'A' >= choices.size()) {
+      return new Outcome.NoAnswer("the reader did not reply with one choice: \"" + answer + "\"");
+    }
+    if (matcher.group(1).toUpperCase(Locale.ROOT).equals(letter(correct))) {
       return new Outcome.Passed();
     }
     return new Outcome.Failed(

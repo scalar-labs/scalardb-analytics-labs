@@ -5,6 +5,8 @@
 package com.scalar.db.analytics.labs.semantic.evaluation;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -148,15 +150,25 @@ final class HtmlPages {
         (evaluation, kept) -> {
           var latestFirst =
               kept.stream()
-                  .sorted(
-                      Comparator.comparing((KeptRun run) -> run.report().path("startedAt").asText())
-                          .reversed())
+                  .sorted(Comparator.comparing((KeptRun run) -> startedAt(run.report())).reversed())
                   .toList();
           html.append("<h2>").append(escape(evaluation)).append("</h2>\n");
           runsTable(html, latestFirst);
           historyTable(html, latestFirst.subList(0, Math.min(HISTORY_RUNS, latestFirst.size())));
         });
     return close(html);
+  }
+
+  /**
+   * When a run started. The text is not compared as is, because its fraction of a second varies in
+   * length; one that cannot be read sorts as the oldest.
+   */
+  private static Instant startedAt(JsonNode report) {
+    try {
+      return Instant.parse(report.path("startedAt").asText());
+    } catch (DateTimeParseException e) {
+      return Instant.EPOCH;
+    }
   }
 
   private static void runsTable(StringBuilder html, List<KeptRun> runs) {

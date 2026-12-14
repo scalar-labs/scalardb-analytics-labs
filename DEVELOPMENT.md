@@ -125,7 +125,7 @@ A case checks the Facts proposed:
 - a value from a closed range is one of the values allowed;
 - a Fact that must not be proposed is absent; and
 - a free-text value lets a reader model, given only that value, answer a multiple-choice question
-  about the data correctly.
+  about the data correctly. A reply other than one choice letter has no answer.
 
 Each check states where its intended answer can be read from: the case's table comments and
 documents, or a problem found earlier. When a Generator's run fails, its checks have no answer, and

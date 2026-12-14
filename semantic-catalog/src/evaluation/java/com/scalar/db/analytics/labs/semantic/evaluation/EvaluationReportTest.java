@@ -57,6 +57,20 @@ class EvaluationReportTest {
   }
 
   @Test
+  void theIndexListsTheLatestRunFirstWhateverTheLengthOfItsStartTime() {
+    var report = JsonMapper.builder().build().createObjectNode();
+    report.put("evaluation", "generator");
+    var older = report.deepCopy().put("startedAt", "2026-12-14T06:39:01.100Z");
+    var newer = report.deepCopy().put("startedAt", "2026-12-14T06:39:01.100001Z");
+
+    var index =
+        HtmlPages.index(
+            List.of(new HtmlPages.KeptRun("older", older), new HtmlPages.KeptRun("newer", newer)));
+
+    assertThat(index.indexOf("href=\"newer/")).isLessThan(index.indexOf("href=\"older/"));
+  }
+
+  @Test
   void failsAfterWritingTheReportWhenTheModelNeverAnswers() throws IOException {
     assertThat(evaluate("echo 'not signed in' >&2; exit 1")).isNotZero();
 

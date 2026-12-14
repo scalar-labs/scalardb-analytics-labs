@@ -144,12 +144,18 @@ final class MeaningInferenceCase implements EvaluationCase {
                   0)),
           // An identifier has no unit.
           absent("customer-id-has-no-unit", FIELD, field("orders", "customer_id"), Vocabulary.UNIT),
-          // Demo rehearsal: one malformed answer failed the whole field meaning run.
+          // Demo rehearsal: one malformed answer failed the whole field meaning run. A run that
+          // failed without any answer from the model, such as when it could not be reached, says
+          // nothing about that, so it has no answer rather than failing.
           new Check(
               "field-meaning-run-completes",
               run ->
                   run.failure(FIELD)
-                      .<Outcome>map(reason -> new Outcome.Failed(FIELD + " failed: " + reason))
+                      .<Outcome>map(
+                          reason ->
+                              run.model().lastAnswer(FIELD).isPresent()
+                                  ? new Outcome.Failed(FIELD + " failed: " + reason)
+                                  : new Outcome.NoAnswer(FIELD + " failed: " + reason))
                       .orElseGet(Outcome.Passed::new)));
 
   @Override
