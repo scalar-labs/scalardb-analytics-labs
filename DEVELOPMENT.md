@@ -103,6 +103,70 @@ or if a query reaches the network, loads an extension from the user's DuckDB dir
 database other than the registered sources, or is answered from anything other than the live
 source. Row, byte, and memory limits are not covered because the CLI does not expose them yet.
 
+## Generator evaluation
+
+The Generator evaluation measures how well the language-model Generators work with a real model.
+It reports scores instead of passing or failing a build, and runs only when its task is named;
+`check` runs only the tests of its runner.
+
+```console
+./gradlew generatorEvaluation
+./gradlew generatorEvaluation --args="--model claude-opus-5-5 --repeat 10"
+```
+
+Each case registers tables, data, and documents in a store and runs the Generators as construction
+does, so the task needs a running Docker-compatible daemon, as the store tests do. Only the
+evaluated Generators' calls reach the model; the other model-backed Generators get answers that
+propose nothing, and the policy evaluation asks for consent on every candidate, so the candidates
+stay as proposed. The cases are in `semantic-catalog/src/evaluation/`.
+
+A case checks the Facts proposed:
+
+- a value from a closed range is one of the values allowed;
+- a Fact that must not be proposed is absent; and
+- a free-text value lets a reader model, given only that value, answer a multiple-choice question
+  about the data correctly.
+
+Each check states where its intended answer can be read from: the case's table comments and
+documents, or a problem found earlier. When a Generator's run fails, its checks have no answer, and
+the reason quotes the start of the model's last answer.
+
+`--args` takes these options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--adapter` | `claude` | `claude` or `codex`, a locally installed and signed-in CLI, or `command`, a shell command that reads the prompt on standard input and writes the answer on standard output |
+| `--model` | `claude-sonnet-5-5` for `claude` | The concrete model under evaluation; required for `codex` and `command` |
+| `--command` | | The shell command of the `command` adapter |
+| `--reader-model` | `claude-sonnet-5-5` | The model, through the `claude` adapter, that answers the questions about free-text values. Keep it fixed when comparing models |
+| `--timeout-seconds` | `300` | How long one answer may take |
+| `--repeat` | `5` | How many times each case runs |
+
+**Cost.** Every run calls the models with the accounts the CLIs are signed in to and counts against
+their usage or billing. One run of the current case made 6 calls to the evaluated model, because a
+Generator asks about a bounded number of tables or columns per call, and makes up to 5 to the
+reader, one per free-text check. A default run therefore makes about 55 calls, one at a time, and
+takes several minutes. The report gives the
+number of calls to the evaluated model, not to the reader, and not their price.
+
+**Report.** Each run writes `report.json`, `summary.md`, and `report.html` to a new directory,
+`semantic-catalog/evaluation-reports/generator/<start time>/`, and rewrites
+`semantic-catalog/evaluation-reports/index.html`. The index lists every kept run and shows each
+check's pass rate in the latest 20 runs side by side, so a change of model or prompt can be compared
+with earlier runs. The directory is outside `build/`, so `clean` keeps it, and Git ignores it, so the
+runs are kept only on the machine that made them. Delete a run's directory to drop it; the next run
+rewrites the index without it. Each report names the evaluated model, the reader, and the product
+version, and gives for each check:
+
+- the pass rate over all runs. A check without an answer, because a model was not reached or its
+  answer was malformed, counts against the rate and is also counted separately from wrong answers.
+- the 95% interval (Wilson) of that rate, the rates the runs are consistent with. It is wide for few
+  runs: 5 passes out of 5 give 57% to 100%. Raise the repeat count before reading a small difference
+  between two reports as an effect.
+
+They also give the share of checks passed on average and in the lowest and highest run. A low score
+does not fail the task. The task fails, after writing the report, when no run got a usable answer.
+
 ## Versions
 
 The product version uses calendar versioning, `YYYY.M.D`: the release date without zero padding,
