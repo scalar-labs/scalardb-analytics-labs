@@ -48,8 +48,8 @@ final class RoutedModel implements LanguageModel {
   }
 
   /**
-   * The start of the last answer the evaluated model gave a Generator, so that a failure caused by
-   * an answer can be read in the report.
+   * The start of the last answer that was not blank the evaluated model gave a Generator, so that a
+   * failure caused by an answer can be read in the report; empty when the model never gave one.
    */
   Optional<String> lastAnswer(String generator) {
     return Optional.ofNullable(lastAnswers.get(generator))
@@ -66,7 +66,10 @@ final class RoutedModel implements LanguageModel {
     var generator = routed.get(instructions);
     if (generator != null) {
       var answer = evaluated.complete(instructions, input);
-      lastAnswers.put(generator, answer);
+      // A blank answer is no answer: it neither shows what broke nor that the model was reached.
+      if (!answer.isBlank()) {
+        lastAnswers.put(generator, answer);
+      }
       return answer;
     }
     if (others.contains(instructions)) {

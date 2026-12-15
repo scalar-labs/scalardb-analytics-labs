@@ -19,6 +19,16 @@ class GeneratorCasesTest {
 
   @Test
   void aModelThatNeverAnswersFailsTheEvaluationInsteadOfScoringIt() throws IOException {
+    assertThat(evaluate("echo 'not signed in' >&2; exit 1")).contains("not signed in");
+  }
+
+  @Test
+  void aModelThatOnlyEverAnswersWithNothingFailsTheEvaluationToo() throws IOException {
+    evaluate("cat > /dev/null");
+  }
+
+  /** Runs the cases once with the model command, which must fail the run; returns its summary. */
+  private String evaluate(String command) throws IOException {
     var exitCode =
         Main.execute(
             new Main(GeneratorCases::all),
@@ -26,7 +36,7 @@ class GeneratorCasesTest {
             "--report-directory=" + directory,
             "--adapter=command",
             "--model=fake-1",
-            "--command=echo 'not signed in' >&2; exit 1",
+            "--command=" + command,
             "--repeat=1");
 
     assertThat(exitCode).isNotZero();
@@ -34,8 +44,8 @@ class GeneratorCasesTest {
       var summary = Files.readString(runs.findFirst().orElseThrow().resolve("summary.md"));
       assertThat(summary)
           .contains(
-              "| ec-orders-meaning | field-meaning-run-completes | 0% | 0% to 79% | 0 | 0 | 1 |")
-          .contains("not signed in");
+              "| ec-orders-meaning | field-meaning-run-completes | 0% | 0% to 79% | 0 | 0 | 1 |");
+      return summary;
     }
   }
 }
