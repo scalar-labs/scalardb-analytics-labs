@@ -107,9 +107,9 @@ Some rules hold across components:
 **Registering a data source.** A user registers a source through the application by the name of
 the Connector that reads it and the connection options that Connector accepts. The application
 builds the registration from the Connector's static information without interpreting the options,
-and takes the options the Connector marks as secret only from an environment variable or standard
-input. Registration is an explicit administrative operation. Starting the application or
-attaching a catalog never creates catalogs or data sources implicitly.
+and keeps the options the Connector marks as secret out of every output. Registration is an
+explicit administrative operation. Starting the application or attaching a catalog never creates
+catalogs or data sources implicitly.
 
 **[Planned]** The Physical Catalog retrieves the table metadata of the registered tables (names,
 columns, source types, Analytics types, and constraints) and persists, with a version, the parts

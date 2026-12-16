@@ -109,7 +109,6 @@ class ScalarDbAnalyticsCliIntegrationTest {
     catalogName = "catalog_" + UUID.randomUUID().toString().replace("-", "");
     environment = new HashMap<>();
     environment.put("STORE_PASSWORD", STORE.getPassword());
-    environment.put("POSTGRES_PASSWORD", POSTGRES_PASSWORD);
 
     var initialized =
         execute(
@@ -138,13 +137,20 @@ class ScalarDbAnalyticsCliIntegrationTest {
             "--name",
             "warehouse",
             "--file",
-            sourceFile(postgresSourceFile("POSTGRES_PASSWORD")).toString());
+            sourceFile(postgresSourceFile(POSTGRES_PASSWORD)).toString());
     assertSuccessful(postgres, "scalardb-analytics/source");
     postgresRegistration = postgres;
 
+    // The JSON, password included, arrives on standard input and is never written to a file.
     var mysql =
         execute(
-            MYSQL_PASSWORD + System.lineSeparator(),
+            """
+            {"connector": "mysql",
+             "options": {"host": "%s", "port": %d, "user": "%s", "password": "%s",
+                         "tinyint1_as_boolean": true}}
+            """
+                .formatted(
+                    MYSQL.getHost(), MYSQL.getMappedPort(MYSQL_PORT), MYSQL_USER, MYSQL_PASSWORD),
             "source",
             "register",
             "--workspace",
@@ -152,14 +158,7 @@ class ScalarDbAnalyticsCliIntegrationTest {
             "--name",
             "crm",
             "--file",
-            sourceFile(
-                    """
-                    {"connector": "mysql",
-                     "options": {"host": "%s", "port": %d, "user": "%s",
-                                 "password": {"stdin": true}, "tinyint1_as_boolean": true}}
-                    """
-                        .formatted(MYSQL.getHost(), MYSQL.getMappedPort(MYSQL_PORT), MYSQL_USER))
-                .toString());
+            "-");
     assertSuccessful(mysql, "scalardb-analytics/source");
     mysqlRegistration = mysql;
   }
@@ -378,7 +377,7 @@ class ScalarDbAnalyticsCliIntegrationTest {
       throws Exception {
     var fromStandardInput =
         execute(
-            postgresSourceFile("POSTGRES_PASSWORD"),
+            postgresSourceFile(POSTGRES_PASSWORD),
             "source",
             "register",
             "--workspace",
@@ -393,15 +392,14 @@ class ScalarDbAnalyticsCliIntegrationTest {
         Map.of(
             "{\"connector\": \"missing\", \"options\": {}}",
             "no connector named missing",
-            postgresSourceFile("POSTGRES_PASSWORD").replace("\"user\"", "\"username\""),
+            postgresSourceFile(POSTGRES_PASSWORD).replace("\"user\"", "\"username\""),
             "has no option named username",
-            postgresSourceFile("POSTGRES_PASSWORD")
-                .replace("{\"env\": \"POSTGRES_PASSWORD\"}", "\"" + POSTGRES_PASSWORD + "\""),
-            "holds a secret",
-            postgresSourceFile("POSTGRES_PASSWORD").replaceFirst("\"host\": \"[^\"]*\", ", ""),
+            // A secret under a misspelled key is refused without being quoted.
+            postgresSourceFile(POSTGRES_PASSWORD).replace("\"password\"", "\"passwd\""),
+            "has no option named passwd",
+            postgresSourceFile(POSTGRES_PASSWORD).replaceFirst("\"host\": \"[^\"]*\", ", ""),
             "requires the option host",
-            postgresSourceFile("POSTGRES_PASSWORD")
-                .replaceFirst("\"port\": \\d+", "\"port\": \"x\""),
+            postgresSourceFile(POSTGRES_PASSWORD).replaceFirst("\"port\": \\d+", "\"port\": \"x\""),
             "takes an integer");
     for (var refusal : refusals.entrySet()) {
       var refused =
@@ -553,12 +551,10 @@ class ScalarDbAnalyticsCliIntegrationTest {
             standardError.toString(StandardCharsets.UTF_8));
     assertError(canceled, "CANCELED");
 
-    var wrongEnvironment = new HashMap<>(environment);
-    wrongEnvironment.put("BAD_PASSWORD", POSTGRES_PASSWORD + "-wrong");
+    var wrongPassword = POSTGRES_PASSWORD + "-wrong";
     var unreachable =
         execute(
             "",
-            wrongEnvironment,
             "source",
             "register",
             "--workspace",
@@ -566,23 +562,23 @@ class ScalarDbAnalyticsCliIntegrationTest {
             "--name",
             "unreachable",
             "--file",
-            sourceFile(postgresSourceFile("BAD_PASSWORD")).toString());
+            sourceFile(postgresSourceFile(wrongPassword)).toString());
     assertError(unreachable, "DATA_SOURCE_UNREACHABLE");
-    assertThat(unreachable.allOutput()).doesNotContain(wrongEnvironment.get("BAD_PASSWORD"));
+    assertThat(unreachable.allOutput()).doesNotContain(wrongPassword);
   }
 
-  private String postgresSourceFile(String passwordVariable) {
+  private String postgresSourceFile(String password) {
     return """
         {"connector": "postgresql",
          "options": {"host": "%s", "port": %d, "database": "%s", "user": "%s",
-                     "password": {"env": "%s"}}}
+                     "password": "%s"}}
         """
         .formatted(
             POSTGRES.getHost(),
             POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
             POSTGRES.getDatabaseName(),
             POSTGRES.getUsername(),
-            passwordVariable);
+            password);
   }
 
   private Path sourceFile(String text) throws IOException {

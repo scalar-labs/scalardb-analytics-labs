@@ -16,8 +16,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
-import org.jspecify.annotations.Nullable;
 
 /**
  * A source definition, as a source file holds it: the Connector that reads a data source and the
@@ -28,15 +26,17 @@ import org.jspecify.annotations.Nullable;
  *   "connector": "salesforce",
  *   "options": {
  *     "login_url": "https://login.salesforce.com",
- *     "client_secret": {"env": "SALESFORCE_CLIENT_SECRET"},
- *     "refresh_token": {"stdin": true}
+ *     "client_secret": "...",
+ *     "refresh_token": "..."
  *   }
  * }
  * }</pre>
  *
- * <p>An option the Connector marks as secret never takes its value in the source file: it names an
- * environment variable, or standard input when the source file itself is not read from there. Other
- * options take a JSON string, integer, or boolean, as the option's value type requires.
+ * <p>Every option takes its value as written: a JSON string, integer, or boolean, as the option's
+ * value type requires. The values of the options the Connector marks as secret are kept as {@link
+ * Secret}s and never quoted in a message. The application resolves no references: a caller that
+ * keeps a secret elsewhere, such as in an environment variable, builds the JSON with it and passes
+ * it on standard input.
  *
  * @param connector the Connector name
  * @param options the options as written, by key
@@ -85,68 +85,26 @@ public record SourceDefinition(String connector, Map<String, JsonNode> options) 
   }
 
   /**
-   * Checks the options against what the Connector's static information states and resolves the
-   * secret ones.
+   * Checks the options against what the Connector's static information states.
    *
    * @param description the static information of {@link #connector()}
-   * @param environment where an {@code env} reference reads its variable
-   * @param standardInput reads standard input for a {@code stdin} reference, or {@code null} when
-   *     standard input is not available because the source file was read from it
    */
-  public DataSourceConnection connection(
-      ConnectorDescription description,
-      Map<String, String> environment,
-      @Nullable Supplier<String> standardInput) {
+  public DataSourceConnection connection(ConnectorDescription description) {
     var resolved = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
-    var readStandardInput = false;
     for (var entry : options.entrySet()) {
       var key = entry.getKey();
-      var value = entry.getValue();
       var option =
           description
               .option(key)
               .orElseThrow(
                   () ->
                       invalid("The connector " + connector + " has no option named " + key + "."));
-      if (option.secret()) {
-        if (!(value instanceof ObjectNode reference) || reference.size() != 1) {
-          throw invalid(
-              "The option "
-                  + key
-                  + " holds a secret, so it takes {\"env\": NAME} or {\"stdin\": true}, not a"
-                  + " value.");
-        }
-        final String secret;
-        if (reference.path("env").isTextual()) {
-          secret = environment.get(reference.path("env").asText());
-          if (secret == null) {
-            throw new ApplicationFailure(
-                "MISSING_CREDENTIAL",
-                "The environment variable for the option " + key + " is not set.");
-          }
-        } else if (reference.path("stdin").asBoolean(false)) {
-          if (standardInput == null) {
-            throw invalid(
-                "The option "
-                    + key
-                    + " cannot be read from standard input, which supplies the source file.");
-          }
-          if (readStandardInput) {
-            throw invalid("Only one option can be read from standard input.");
-          }
-          readStandardInput = true;
-          secret = standardInput.get();
-        } else {
-          throw invalid(
-              "The option " + key + " takes {\"env\": NAME} or {\"stdin\": true} for its secret.");
-        }
-        if (secret.isEmpty()) {
-          throw invalid("The secret of the option " + key + " must not be empty.");
-        }
-        resolved.put(key, new DataSourceConnection.OptionValue.Hidden(Secret.of(secret)));
-      } else {
-        resolved.put(key, new DataSourceConnection.OptionValue.Plain(text(key, option, value)));
-      }
+      var text = text(key, option, entry.getValue());
+      resolved.put(
+          key,
+          option.secret()
+              ? new DataSourceConnection.OptionValue.Hidden(Secret.of(text))
+              : new DataSourceConnection.OptionValue.Plain(text));
     }
     for (var option : description.options().values()) {
       if (option.required() && !resolved.containsKey(option.key())) {
@@ -156,7 +114,10 @@ public record SourceDefinition(String connector, Map<String, JsonNode> options) 
     return new DataSourceConnection(connector, resolved);
   }
 
-  /** The text the Connector parses for a value that is not secret. */
+  /**
+   * The text the Connector parses for a value. Messages name the option but never the value, which
+   * may be secret.
+   */
   private static String text(String key, ConnectorDescription.Option option, JsonNode value) {
     return switch (option.valueType()) {
       case STRING -> {

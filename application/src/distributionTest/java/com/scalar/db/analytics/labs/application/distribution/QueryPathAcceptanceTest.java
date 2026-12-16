@@ -211,9 +211,14 @@ class QueryPathAcceptanceTest {
                     """
                     {"connector": "postgresql",
                      "options": {"host": "%s", "port": %d, "database": "%s", "user": "%s",
-                                 "password": {"env": "WAREHOUSE_PASSWORD"}}}
+                                 "password": "%s"}}
                     """
-                        .formatted(warehouse.host(), warehouse.port(), WAREHOUSE, READER),
+                        .formatted(
+                            warehouse.host(),
+                            warehouse.port(),
+                            WAREHOUSE,
+                            READER,
+                            credentials.get("WAREHOUSE_PASSWORD")),
                     "source",
                     "register",
                     "--workspace",
@@ -225,20 +230,17 @@ class QueryPathAcceptanceTest {
     assertSuccessful(registeredWarehouse, "scalardb-analytics/source");
 
     var crm = env().server(CRM);
-    var crmVariables = new HashMap<>(credentials);
-    crmVariables.put("CRM_PASSWORD", crmPassword);
     var registeredCrm =
         record(
             env()
                 .runWithInput(
-                    crmVariables,
+                    credentials,
                     """
                     {"connector": "mysql",
                      "options": {"host": "%s", "port": %d, "user": "%s",
-                                 "password": {"env": "CRM_PASSWORD"},
-                                 "tinyint1_as_boolean": true}}
+                                 "password": "%s", "tinyint1_as_boolean": true}}
                     """
-                        .formatted(crm.host(), crm.port(), READER),
+                        .formatted(crm.host(), crm.port(), READER, crmPassword),
                     "source",
                     "register",
                     "--workspace",

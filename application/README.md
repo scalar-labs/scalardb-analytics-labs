@@ -92,40 +92,33 @@ A withheld read is not made and is listed among the build task's missing inputs:
 | `valueSamples` | `false` | Up to five distinct values of each column, over the sample |
 
 Register, inspect, and query sources. A source is registered by the name of the Connector that reads
-it and the connection options that Connector accepts, given in a JSON file as `--file`, or on
-standard input as `--file -`. An option the Connector marks as secret never takes its value in the
-file. It names an environment variable as `{"env": "NAME"}`, or, when the JSON is read from a file,
-reads standard input as `{"stdin": true}`, for at most one option. Other options take a JSON
-string, integer, or boolean, as the Connector declares. Registration refuses an option
-the Connector does not accept, a missing required option, and a secret written as a value, then
-opens the source once and is refused if it cannot be read.
+it and the connection options that Connector accepts, given as a JSON object in a file
+(`--file FILE`) or on standard input (`--file -`). Every option takes its value in the JSON, the
+secret ones included, as a JSON string, integer, or boolean, as the Connector declares. The CLI
+resolves no references to environment variables or files. To keep a secret out of files, build the
+JSON with it on the way to standard input, for example with `jq`, which also escapes values such as
+a PEM private key correctly. Registration refuses an option the Connector does not accept, a
+missing required option, and a value of the wrong type, without quoting the value, then opens the
+source once and is refused if it cannot be read. Secret values never appear in any output.
 
 ```console
-cat > warehouse.json <<'JSON'
-{"connector": "postgresql",
- "options": {"host": "localhost", "port": 5432, "database": "warehouse", "user": "reader",
-             "password": {"env": "WAREHOUSE_PASSWORD"}}}
-JSON
-scalardb-analytics source register \
-  --workspace ./analytics-workspace --name warehouse --file warehouse.json
+jq -n --arg password "$WAREHOUSE_PASSWORD" \
+  '{connector: "postgresql",
+    options: {host: "localhost", port: 5432, database: "warehouse", user: "reader",
+              password: $password}}' |
+  scalardb-analytics source register --workspace ./analytics-workspace --name warehouse --file -
 
-cat > crm.json <<'JSON'
-{"connector": "mysql",
- "options": {"host": "localhost", "port": 3306, "user": "reader",
-             "password": {"stdin": true}, "tinyint1_as_boolean": true}}
-JSON
-printf '%s\n' "$CRM_PASSWORD" | scalardb-analytics source register \
-  --workspace ./analytics-workspace --name crm --file crm.json
+jq -n --arg password "$CRM_PASSWORD" \
+  '{connector: "mysql",
+    options: {host: "localhost", port: 3306, user: "reader", password: $password,
+              tinyint1_as_boolean: true}}' |
+  scalardb-analytics source register --workspace ./analytics-workspace --name crm --file -
 
-cat > sales.json <<'JSON'
-{"connector": "salesforce",
- "options": {"login_url": "https://login.salesforce.com", "auth_flow": "refresh_token",
-             "client_id": "<consumer key>",
-             "client_secret": {"env": "SALESFORCE_CLIENT_SECRET"},
-             "refresh_token": {"env": "SALESFORCE_REFRESH_TOKEN"}}}
-JSON
-scalardb-analytics source register \
-  --workspace ./analytics-workspace --name sales --file sales.json
+jq -n --arg secret "$SALESFORCE_CLIENT_SECRET" --arg token "$SALESFORCE_REFRESH_TOKEN" \
+  '{connector: "salesforce",
+    options: {login_url: "https://login.salesforce.com", auth_flow: "refresh_token",
+              client_id: "<consumer key>", client_secret: $secret, refresh_token: $token}}' |
+  scalardb-analytics source register --workspace ./analytics-workspace --name sales --file -
 
 scalardb-analytics source list --workspace ./analytics-workspace
 scalardb-analytics source show --workspace ./analytics-workspace warehouse

@@ -307,11 +307,14 @@ steps 2 and 3 in an interim form:
 - Every source is retrieved through its Connector with the registration's options, the same ones the
   connector path attaches it with, so the table metadata has the types queries read.
 
-`source register` takes the Connector name and connection options as a JSON file. It checks
-the options against the Connector's static information: an unknown option, a missing required
-option, a value of the wrong type, and a secret option written as a value are refused, and a secret
-option is read only from the environment variable or standard input the file names. It then
-opens the source once, so a source that cannot be read is not registered. It runs the retrieval
+`source register` takes the Connector name and connection options as JSON, from a file or from
+standard input, with every option's value written in it, the secret ones included. It resolves no
+references to environment variables or files, because where such a reference should be resolved
+depends on where the CLI runs; a caller that keeps a secret elsewhere builds the JSON with it on
+the way to standard input. It checks the options against the Connector's static information: an
+unknown option, a missing required option, and a value of the wrong type are refused, with
+messages that name the option but never quote a value. It then opens the source once, so a source
+that cannot be read is not registered. It runs the retrieval
 operation after the Physical Catalog registration succeeds and reports what the Semantic Catalog
 recorded for each table. If the retrieval fails, the data source
 stays registered and the failure says to run `metadata retrieve` for it.

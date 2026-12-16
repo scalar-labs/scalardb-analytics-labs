@@ -93,7 +93,6 @@ class SemanticBuildCliIntegrationTest {
     domain = catalogName.replace('_', '-');
     environment = new HashMap<>();
     environment.put("STORE_PASSWORD", STORE.getPassword());
-    environment.put("POSTGRES_PASSWORD", POSTGRES_PASSWORD);
     assertSuccessful(
         execute(
             "workspace",
@@ -374,13 +373,14 @@ class SemanticBuildCliIntegrationTest {
         """
         {"connector": "postgresql",
          "options": {"host": "%s", "port": %d, "database": "%s", "user": "%s",
-                     "password": {"env": "POSTGRES_PASSWORD"}}}
+                     "password": "%s"}}
         """
             .formatted(
                 POSTGRES.getHost(),
                 POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
                 POSTGRES.getDatabaseName(),
-                POSTGRES.getUsername()));
+                POSTGRES.getUsername(),
+                POSTGRES_PASSWORD));
     return sourceFile;
   }
 

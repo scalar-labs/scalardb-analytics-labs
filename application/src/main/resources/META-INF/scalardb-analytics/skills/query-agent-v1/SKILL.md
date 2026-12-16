@@ -358,21 +358,19 @@ scalardb-analytics semantic document register --workspace <dir> <file>
 
 ## Operator-only setup
 
-An operator initializes the workspace and registers sources. A source is registered from a JSON
-file that names its connector and connection options. Secret values come from the named
-environment variable or stdin; never place one in an argument or the file.
+An operator initializes the workspace and registers sources. A source is registered from JSON that
+names its connector and connection options, secret ones included. Build it with the secret on the
+way to stdin; never place a secret in an argument or a file.
 
 ```console
 scalardb-analytics workspace init --workspace <dir> --catalog <name> \
   --store-jdbc-url <jdbc-url> --store-user <user> --store-password-env <ENV_NAME>
 
-scalardb-analytics source register --workspace <dir> --name <source> --file <source.json>
-```
-
-```json
-{"connector": "postgresql",
- "options": {"host": "<host>", "port": 5432, "database": "<database>", "user": "<user>",
-             "password": {"env": "<ENV_NAME>"}}}
+jq -n --arg password "$SOURCE_PASSWORD" \
+  '{connector: "postgresql",
+    options: {host: "<host>", port: 5432, database: "<database>", user: "<user>",
+              password: $password}}' |
+  scalardb-analytics source register --workspace <dir> --name <source> --file -
 ```
 
 The language model that builds the catalog, the languages its readers use, and what reaches the

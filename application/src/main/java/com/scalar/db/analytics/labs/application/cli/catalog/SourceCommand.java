@@ -17,7 +17,6 @@ import com.scalar.db.analytics.labs.physical.DataSourceConnection;
 import com.scalar.db.analytics.labs.physical.DataSourceDescriptor;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -79,9 +78,8 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
       required = true,
       paramLabel = "FILE",
       description =
-          "A JSON object {\"connector\": NAME, \"options\": {...}}; - reads standard input. Secret options"
-              + " name an environment variable as {\"env\": NAME} or read standard input as"
-              + " {\"stdin\": true}.")
+          "A JSON object {\"connector\": NAME, \"options\": {...}} with every option's value,"
+              + " secret ones included; - reads standard input.")
   private @Nullable String filePath;
 
   SourceRegisterCommand(InputStream standardInput, Map<String, String> environment) {
@@ -101,7 +99,7 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
               workspaceDirectory(),
               environment,
               (workspace, runtime) -> {
-                var connection = checkedConnection(runtime, definition, fromStandardInput);
+                var connection = checkedConnection(runtime, definition);
                 var source =
                     runtime
                         .physicalCatalog()
@@ -139,7 +137,7 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
    * source and lists its namespaces, so that a source that cannot be read is not registered.
    */
   private DataSourceConnection checkedConnection(
-      ApplicationRuntime runtime, SourceDefinition definition, boolean fileFromStandardInput) {
+      ApplicationRuntime runtime, SourceDefinition definition) {
     final ConnectorLibrary library;
     try {
       library = runtime.connectorLibrary();
@@ -153,9 +151,7 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
           "INVALID_REQUEST",
           "The connectors package has no connector named " + definition.connector() + ".");
     }
-    var connection =
-        definition.connection(
-            description, environment, fileFromStandardInput ? null : this::readSecret);
+    var connection = definition.connection(description);
     try (var reader = SourceConnector.open(library, connection)) {
       reader.namespaces();
     }
@@ -168,21 +164,6 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
     } catch (IOException | InvalidPathException e) {
       throw new ApplicationFailure("INVALID_REQUEST", "Could not read the definition.");
     }
-  }
-
-  private String readSecret() {
-    try {
-      return stripLineEnding(new String(standardInput.readAllBytes(), StandardCharsets.UTF_8));
-    } catch (IOException e) {
-      throw new ApplicationFailure("INVALID_REQUEST", "Could not read the secret option.");
-    }
-  }
-
-  private static String stripLineEnding(String value) {
-    if (value.endsWith("\r\n")) {
-      return value.substring(0, value.length() - 2);
-    }
-    return value.endsWith("\n") ? value.substring(0, value.length() - 1) : value;
   }
 
   private record Registered(
