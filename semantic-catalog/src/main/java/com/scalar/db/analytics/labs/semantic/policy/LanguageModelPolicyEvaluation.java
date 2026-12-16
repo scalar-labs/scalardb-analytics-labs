@@ -4,18 +4,17 @@
  */
 package com.scalar.db.analytics.labs.semantic.policy;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import com.scalar.db.analytics.labs.semantic.model.LogRecordJson;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -78,18 +77,34 @@ public final class LanguageModelPolicyEvaluation implements PolicyEvaluationMode
       - The existence of a Measure, Dimension, or business term that no document defines.
 
       Answer with exactly one JSON object and nothing else:
-      - To adopt: {"decision": "adopt", "reason": "<why the signals support it>"}
+      - To adopt: {"decision": "adopt", "reason": "<why the signals support it>", \
+      "reviewMaterial": null}
       - To ask the deciding party: {"decision": "request-consent", "reason": "<why it was not \
       adopted>", "reviewMaterial": {"question": "<what is to be decided>", "uncertain": "<what \
       remains uncertain>", "evidenceFor": ["..."], "evidenceAgainst": ["..."], \
       "suggestedAnswer": "consent" or "reject", "suggestionReasons": ["..."]}}
       """;
 
+  /** The answer: a decision, its reason, and review material when it asks for consent. */
+  public static final JsonNode ANSWER_SCHEMA =
+      AnswerSchemas.object(
+          property("decision", AnswerSchemas.choice(List.of("adopt", "request-consent"))),
+          property("reason", AnswerSchemas.string()),
+          property(
+              "reviewMaterial",
+              AnswerSchemas.nullable(
+                  AnswerSchemas.object(
+                      property("question", AnswerSchemas.string()),
+                      property("uncertain", AnswerSchemas.string()),
+                      property("evidenceFor", AnswerSchemas.array(AnswerSchemas.string())),
+                      property("evidenceAgainst", AnswerSchemas.array(AnswerSchemas.string())),
+                      property(
+                          "suggestedAnswer", AnswerSchemas.choice(List.of("consent", "reject"))),
+                      property(
+                          "suggestionReasons", AnswerSchemas.array(AnswerSchemas.string()))))));
+
   private static final JsonNode PROMPT_VERSION =
-      JsonNodeFactory.instance
-          .objectNode()
-          .put("name", PROMPT_NAME)
-          .put("sha256", sha256(INSTRUCTIONS));
+      AnswerSchemas.version(PROMPT_NAME, INSTRUCTIONS, ANSWER_SCHEMA);
 
   private final LanguageModel model;
 
@@ -107,7 +122,7 @@ public final class LanguageModelPolicyEvaluation implements PolicyEvaluationMode
 
   @Override
   public Decision evaluate(Subject subject) {
-    return decision(model.complete(INSTRUCTIONS, input(subject)));
+    return decision(model.complete(INSTRUCTIONS, input(subject), ANSWER_SCHEMA));
   }
 
   /** The subject as the model reads it; all fixed wording is in {@link #INSTRUCTIONS}. */
@@ -213,14 +228,5 @@ public final class LanguageModelPolicyEvaluation implements PolicyEvaluationMode
   private static LanguageModelException unreadable(String why) {
     return new LanguageModelException(
         "The policy evaluation model's answer is not a decision: " + why);
-  }
-
-  private static String sha256(String text) {
-    try {
-      var digest = MessageDigest.getInstance("SHA-256");
-      return HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is unavailable", e);
-    }
   }
 }

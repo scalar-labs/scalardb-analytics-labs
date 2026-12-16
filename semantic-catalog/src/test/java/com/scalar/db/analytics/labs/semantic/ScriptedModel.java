@@ -77,7 +77,7 @@ final class ScriptedModel implements LanguageModel {
   }
 
   @Override
-  public synchronized String complete(String instructions, String input) {
+  public synchronized String complete(String instructions, String input, JsonNode answerSchema) {
     var generator = generatorsByInstructions.get(instructions);
     if (generator == null) {
       throw new AssertionError(

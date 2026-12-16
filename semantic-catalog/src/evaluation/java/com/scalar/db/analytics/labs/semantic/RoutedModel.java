@@ -62,10 +62,10 @@ final class RoutedModel implements LanguageModel {
   }
 
   @Override
-  public String complete(String instructions, String input) {
+  public String complete(String instructions, String input, JsonNode answerSchema) {
     var generator = routed.get(instructions);
     if (generator != null) {
-      var answer = evaluated.complete(instructions, input);
+      var answer = evaluated.complete(instructions, input, answerSchema);
       // A blank answer is no answer: it neither shows what broke nor that the model was reached.
       if (!answer.isBlank()) {
         lastAnswers.put(generator, answer);

@@ -4,6 +4,8 @@
  */
 package com.scalar.db.analytics.labs.semantic.generator.llm;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -22,6 +24,7 @@ import com.scalar.db.analytics.labs.semantic.generator.llm.PredicateValues.Namin
 import com.scalar.db.analytics.labs.semantic.generator.llm.PredicateValues.Plain;
 import com.scalar.db.analytics.labs.semantic.generator.llm.PredicateValues.Rule;
 import com.scalar.db.analytics.labs.semantic.generator.llm.PredicateValues.Valued;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import com.scalar.db.analytics.labs.semantic.model.Check;
 import com.scalar.db.analytics.labs.semantic.model.Dependency;
@@ -132,6 +135,22 @@ public final class CorrectionInterpretation implements ModelGenerator {
   @Override
   public String instructions() {
     return INSTRUCTIONS;
+  }
+
+  private static final JsonNode ANSWER_SCHEMA =
+      AnswerSchemas.object(
+          property(
+              "targets",
+              AnswerSchemas.array(
+                  AnswerSchemas.object(
+                      property("ref", AnswerSchemas.string()),
+                      property("value", PredicateValues.anyValueSchema()),
+                      property("scope", AnswerSchemas.nullable(AnswerSchemas.string())),
+                      property("basis", AnswerSchemas.string())))));
+
+  @Override
+  public JsonNode answerSchema() {
+    return ANSWER_SCHEMA;
   }
 
   // Planning

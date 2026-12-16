@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 /**
@@ -52,6 +53,9 @@ final class SubprocessLanguageModel implements LanguageModel {
           "sleep_tool",
           "tool_suggest");
 
+  /** The environment variable that gives the command adapter's command the answer's schema. */
+  static final String ANSWER_SCHEMA_VARIABLE = "SCALARDB_ANALYTICS_ANSWER_SCHEMA";
+
   /** How long a stopped program is given to exit. */
   private static final Duration STOP_WAIT = Duration.ofSeconds(5);
 
@@ -76,7 +80,7 @@ final class SubprocessLanguageModel implements LanguageModel {
   }
 
   @Override
-  public String complete(String instructions, String input) {
+  public String complete(String instructions, String input, JsonNode answerSchema) {
     try {
       var io = Files.createTempDirectory("semantic-catalog-model-io-");
       try {
@@ -84,11 +88,11 @@ final class SubprocessLanguageModel implements LanguageModel {
         try {
           return switch (settings) {
             case LanguageModelSettings.Claude claude ->
-                claude(claude, io, workingDirectory, instructions, input);
+                claude(claude, io, workingDirectory, instructions, input, answerSchema);
             case LanguageModelSettings.Codex codex ->
-                codex(codex, io, workingDirectory, instructions + "\n\n" + input);
+                codex(codex, io, workingDirectory, instructions + "\n\n" + input, answerSchema);
             case LanguageModelSettings.Command command ->
-                command(command, io, workingDirectory, instructions + "\n\n" + input);
+                command(command, io, workingDirectory, instructions + "\n\n" + input, answerSchema);
           };
         } finally {
           deleteQuietly(workingDirectory);
@@ -106,7 +110,8 @@ final class SubprocessLanguageModel implements LanguageModel {
       Path io,
       Path workingDirectory,
       String instructions,
-      String input)
+      String input,
+      JsonNode answerSchema)
       throws IOException {
     // No built-in tools; no CLAUDE.md, memory, skills, plugins, hooks, or commands (safe mode keeps
     // the CLI's own sign-in); no settings files; no MCP servers; nothing saved.
@@ -126,9 +131,11 @@ final class SubprocessLanguageModel implements LanguageModel {
             "--no-session-persistence",
             "--system-prompt",
             instructions,
+            "--json-schema",
+            answerSchema.toString(),
             "--model",
             claude.model());
-    var result = run(command, io, workingDirectory, input);
+    var result = run(command, io, workingDirectory, input, Map.of());
     if (result.exitCode() != 0 && result.stdout().isBlank()) {
       throw new LanguageModelException(
           "claude: exit " + result.exitCode() + ": " + tail(result.stderr()));
@@ -148,6 +155,11 @@ final class SubprocessLanguageModel implements LanguageModel {
       throw new LanguageModelException(
           "claude: " + envelope.path("result").asText(tail(result.stderr())));
     }
+    // With a schema the CLI gives the answer as an object; the text result is read otherwise.
+    var structured = envelope.path("structured_output");
+    if (structured.isObject()) {
+      return structured.toString();
+    }
     var answer = envelope.path("result");
     if (!answer.isTextual()) {
       throw new LanguageModelException("claude: the JSON envelope holds no result");
@@ -156,9 +168,15 @@ final class SubprocessLanguageModel implements LanguageModel {
   }
 
   private String codex(
-      LanguageModelSettings.Codex codex, Path io, Path workingDirectory, String prompt)
+      LanguageModelSettings.Codex codex,
+      Path io,
+      Path workingDirectory,
+      String prompt,
+      JsonNode answerSchema)
       throws IOException {
     var lastMessage = io.resolve("last-message.txt");
+    var schema = io.resolve("answer-schema.json");
+    Files.writeString(schema, answerSchema.toString(), StandardCharsets.UTF_8);
     var command =
         new ArrayList<>(
             List.of(
@@ -208,10 +226,12 @@ final class SubprocessLanguageModel implements LanguageModel {
             workingDirectory.toString(),
             "-o",
             lastMessage.toString(),
+            "--output-schema",
+            schema.toString(),
             "-m",
             codex.model(),
             "-"));
-    var result = run(command, io, workingDirectory, prompt);
+    var result = run(command, io, workingDirectory, prompt, Map.of());
     if (result.exitCode() != 0 || !Files.exists(lastMessage)) {
       throw new LanguageModelException(
           "codex: exit " + result.exitCode() + ": " + tail(result.stderr()));
@@ -220,9 +240,21 @@ final class SubprocessLanguageModel implements LanguageModel {
   }
 
   private String command(
-      LanguageModelSettings.Command command, Path io, Path workingDirectory, String prompt)
+      LanguageModelSettings.Command command,
+      Path io,
+      Path workingDirectory,
+      String prompt,
+      JsonNode answerSchema)
       throws IOException {
-    var result = run(List.of("sh", "-c", command.command()), io, workingDirectory, prompt);
+    // The command cannot be made to answer in the schema's form; it is told the form, to use or
+    // not, and its answer is read as the caller reads any answer.
+    var result =
+        run(
+            List.of("sh", "-c", command.command()),
+            io,
+            workingDirectory,
+            prompt,
+            Map.of(ANSWER_SCHEMA_VARIABLE, answerSchema.toString()));
     if (result.exitCode() != 0) {
       throw new LanguageModelException(
           "command: exit " + result.exitCode() + ": " + tail(result.stderr()));
@@ -232,7 +264,12 @@ final class SubprocessLanguageModel implements LanguageModel {
 
   private record Result(int exitCode, String stdout, String stderr) {}
 
-  private Result run(List<String> command, Path io, Path workingDirectory, String input)
+  private Result run(
+      List<String> command,
+      Path io,
+      Path workingDirectory,
+      String input,
+      Map<String, String> environment)
       throws IOException {
     var stdin = io.resolve("stdin.txt");
     var stdout = io.resolve("stdout.txt");
@@ -244,6 +281,7 @@ final class SubprocessLanguageModel implements LanguageModel {
             .redirectInput(stdin.toFile())
             .redirectOutput(stdout.toFile())
             .redirectError(stderr.toFile());
+    builder.environment().putAll(environment);
     Process process;
     try {
       process = builder.start();

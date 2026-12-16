@@ -4,6 +4,8 @@
  */
 package com.scalar.db.analytics.labs.semantic.generator.llm;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -18,6 +20,7 @@ import com.scalar.db.analytics.labs.semantic.generator.ModelGenerator;
 import com.scalar.db.analytics.labs.semantic.generator.Output;
 import com.scalar.db.analytics.labs.semantic.generator.Proposals;
 import com.scalar.db.analytics.labs.semantic.generator.llm.PredicateValues.Valued;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import com.scalar.db.analytics.labs.semantic.model.Dependency;
 import com.scalar.db.analytics.labs.semantic.model.LogRecord;
@@ -98,6 +101,21 @@ abstract class MeaningInference implements ModelGenerator {
 
   /** The predicates this Generator proposes, in the order the model is asked for them. */
   abstract List<String> predicates();
+
+  /**
+   * The answer: {@code {"targets": [{"ref": ..., "values": {<predicate>: <supported value or
+   * null>}}]}}, with every predicate this Generator proposes under "values".
+   */
+  @Override
+  public final JsonNode answerSchema() {
+    return AnswerSchemas.object(
+        property(
+            "targets",
+            AnswerSchemas.array(
+                AnswerSchemas.object(
+                    property("ref", AnswerSchemas.string()),
+                    property("values", Supported.valuesSchema(kind, predicates()))))));
+  }
 
   /**
    * A value the model gave for a predicate, in the form the predicate takes, or why it is not one.

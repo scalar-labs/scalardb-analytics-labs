@@ -4,9 +4,12 @@
  */
 package com.scalar.db.analytics.labs.semantic.generator.llm;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.scalar.db.analytics.labs.semantic.generator.SetRelationships;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.model.IdentityKey;
 import com.scalar.db.analytics.labs.semantic.model.Ref;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
@@ -14,6 +17,7 @@ import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ElementKind;
 import com.scalar.db.analytics.labs.semantic.projection.DimensionValues;
 import com.scalar.db.analytics.labs.semantic.projection.ExpressionValues;
 import com.scalar.db.analytics.labs.semantic.projection.ExpressionValues.AggregationRule;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -75,10 +79,13 @@ final class PredicateValues {
   sealed interface Rule {
     /** The form a value takes, as a model is told it. */
     String form();
+
+    /** The JSON Schema of a value in that form, for the schema of a model's answer. */
+    JsonNode schema();
   }
 
   /** A value read by itself: a closed choice, a description, or a structured value. */
-  record Plain(String form, Function<JsonNode, Valued> reader) implements Rule {
+  record Plain(String form, JsonNode schema, Function<JsonNode, Valued> reader) implements Rule {
     Valued read(JsonNode given) {
       return reader.apply(given);
     }
@@ -88,13 +95,14 @@ final class PredicateValues {
    * A value that names other elements. The reader resolves the names to the elements it may name,
    * then builds the value with {@link #naming} or {@link #key}.
    */
-  record Naming(String form, Names names) implements Rule {}
+  record Naming(String form, JsonNode schema, Names names) implements Rule {}
 
   /**
    * A Measure's expression value: read in its form, then parsed over its base Dataset's Fields and
    * run through the Query Engine before it is recorded.
    */
-  record Expressed(String form, Function<JsonNode, Valued> reader) implements Rule {
+  record Expressed(String form, JsonNode schema, Function<JsonNode, Valued> reader)
+      implements Rule {
     Valued read(JsonNode given) {
       return reader.apply(given);
     }
@@ -136,6 +144,7 @@ final class PredicateValues {
                         new Naming(
                             "a list of the names of the table's columns that together identify a"
                                 + " row, from \"columns\" of the choices",
+                            AnswerSchemas.array(AnswerSchemas.string()),
                             Names.OWN_FIELDS);
                     default -> null;
                   };
@@ -147,6 +156,9 @@ final class PredicateValues {
                     new Plain(
                         "an object {\"meaning\": <which moment, as text>, \"timeZone\": <IANA zone"
                             + " or null>}",
+                        AnswerSchemas.object(
+                            property("meaning", AnswerSchemas.string()),
+                            property("timeZone", AnswerSchemas.nullable(AnswerSchemas.string()))),
                         PredicateValues::timeMeaning);
                 case Vocabulary.REPRESENTED_CONCEPT -> CONCEPT;
                 default -> null;
@@ -158,6 +170,7 @@ final class PredicateValues {
                 case Vocabulary.BASE_DATASET ->
                     new Naming(
                         "the \"ref\" of one of the tables in \"tables\" of the choices",
+                        AnswerSchemas.string(),
                         Names.DATASET);
                 case Vocabulary.AGGREGATION_RULE ->
                     new Expressed(
@@ -165,20 +178,30 @@ final class PredicateValues {
                             + quoted(ExpressionValues.AGGREGATE_FUNCTIONS)
                             + ">, \"expression\": <a DuckDB SQL expression over the base table's"
                             + " columns, or \"*\" with \"count\" to count rows>}",
+                        AnswerSchemas.object(
+                            property(
+                                "function",
+                                AnswerSchemas.choice(ExpressionValues.AGGREGATE_FUNCTIONS)),
+                            property("expression", AnswerSchemas.string())),
                         PredicateValues::aggregationRule);
                 case Vocabulary.FILTER ->
                     new Expressed(
                         "a DuckDB SQL condition over the base table's columns",
+                        AnswerSchemas.string(),
                         PredicateValues::filter);
                 case Vocabulary.REFERENCE_TIME_FIELD ->
                     new Naming(
                         "the name of one of the base table's columns, from \"columns\" of the"
                             + " choices",
+                        AnswerSchemas.string(),
                         Names.BASE_FIELD);
                 case Vocabulary.DEFAULT_TIME_GRANULARITY ->
                     new Naming(
                         "an object {\"dimension\": <the \"ref\" of one of the calendars in"
                             + " \"calendars\" of the choices>, \"level\": <the name of its level>}",
+                        AnswerSchemas.object(
+                            property("dimension", AnswerSchemas.string()),
+                            property("level", AnswerSchemas.string())),
                         Names.CALENDAR);
                 default -> null;
               };
@@ -190,6 +213,7 @@ final class PredicateValues {
                     new Naming(
                         "\"<table ref>.<column>\" for the column whose values the classification"
                             + " assigns classes to, from \"tables\" of the choices",
+                        AnswerSchemas.string(),
                         Names.FIELD);
                 case Vocabulary.DIMENSION_KIND ->
                     choices(
@@ -204,6 +228,15 @@ final class PredicateValues {
                             + "\" giving the key of the level's period; for a classification, over"
                             + " the columns of its classified column's table giving the level's"
                             + " class>}, ...]}, from coarse to fine",
+                        AnswerSchemas.object(
+                            property(
+                                "levels",
+                                AnswerSchemas.array(
+                                    AnswerSchemas.object(
+                                        property("name", AnswerSchemas.string()),
+                                        property(
+                                            "expression",
+                                            AnswerSchemas.nullable(AnswerSchemas.string())))))),
                         PredicateValues::hierarchy);
                 default -> null;
               };
@@ -214,6 +247,7 @@ final class PredicateValues {
                     new Naming(
                         "\"measure:<slug>\" for a Measure in \"measures\", a table's \"ref\", or"
                             + " \"<table ref>.<column>\" for a column, from the choices",
+                        AnswerSchemas.string(),
                         Names.ELEMENT);
                 default -> null;
               };
@@ -231,10 +265,34 @@ final class PredicateValues {
                           + ": \"to\" is how many instances of the end the relationship goes to"
                           + " one instance of the end it starts from relates to, and \"from\" the"
                           + " reverse",
+                      AnswerSchemas.object(
+                          property("from", AnswerSchemas.choice(Vocabulary.MULTIPLICITY_BOUNDS)),
+                          property("to", AnswerSchemas.choice(Vocabulary.MULTIPLICITY_BOUNDS))),
                       PredicateValues::multiplicity)
                   : null;
           default -> null;
         });
+  }
+
+  /**
+   * The schema of a value of any predicate a model-backed Generator proposes, null included: a
+   * text, a list of texts, or one of the structured values, each in its predicate's form.
+   * Correction interpretation revises a value of any of them, so its answer takes any of these.
+   */
+  static JsonNode anyValueSchema() {
+    var structured =
+        List.of(
+            of(ElementKind.FIELD, Vocabulary.TIME_MEANING),
+            of(ElementKind.MEASURE, Vocabulary.AGGREGATION_RULE),
+            of(ElementKind.MEASURE, Vocabulary.DEFAULT_TIME_GRANULARITY),
+            of(ElementKind.DIMENSION, Vocabulary.HIERARCHY),
+            of(ElementKind.CONCEPT_RELATIONSHIP, Vocabulary.MULTIPLICITY),
+            of(ElementKind.DATASET, Vocabulary.KEY));
+    var schemas = new ArrayList<JsonNode>();
+    schemas.add(AnswerSchemas.string());
+    structured.forEach(rule -> schemas.add(rule.orElseThrow().schema()));
+    schemas.add(JSON.objectNode().put("type", "null"));
+    return AnswerSchemas.anyOf(schemas);
   }
 
   /**
@@ -264,14 +322,20 @@ final class PredicateValues {
 
   // Plain values
 
-  private static final Plain TEXT = new Plain("a non-empty text", PredicateValues::text);
+  private static final Plain TEXT =
+      new Plain("a non-empty text", AnswerSchemas.string(), PredicateValues::text);
 
   private static final Naming CONCEPT =
       new Naming(
-          "the \"ref\" of one of the concepts in \"concepts\" of the choices", Names.CONCEPT);
+          "the \"ref\" of one of the concepts in \"concepts\" of the choices",
+          AnswerSchemas.string(),
+          Names.CONCEPT);
 
   private static Plain choices(List<String> choices) {
-    return new Plain("one of the texts " + quoted(choices), given -> choice(given, choices));
+    return new Plain(
+        "one of the texts " + quoted(choices),
+        AnswerSchemas.choice(choices),
+        given -> choice(given, choices));
   }
 
   private static String quoted(List<String> choices) {

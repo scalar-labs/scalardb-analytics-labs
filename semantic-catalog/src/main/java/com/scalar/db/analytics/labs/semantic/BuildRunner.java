@@ -457,7 +457,11 @@ final class BuildRunner {
       answers.add(
           new ModelGenerator.Answered(
               ask,
-              answerObject(model.complete(generator.instructions(), generator.input(ask, reads)))));
+              answerObject(
+                  model.complete(
+                      generator.instructions(),
+                      generator.input(ask, reads),
+                      generator.answerSchema()))));
     }
     var checks = generator.checks(plan, answers);
     List<DataGenerator.Read> checked = checks.isEmpty() ? List.of() : read(checks, failed);

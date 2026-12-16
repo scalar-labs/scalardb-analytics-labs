@@ -155,7 +155,8 @@ final class TranslationRunner {
                   BuildRunner.answerObject(
                       model.complete(
                           Translator.INSTRUCTIONS,
-                          Translator.input(languages.primary(), queued.language(), queued.text()))),
+                          Translator.input(languages.primary(), queued.language(), queued.text()),
+                          Translator.ANSWER_SCHEMA)),
                   queued.text()),
               version);
     } catch (LanguageModelException e) {

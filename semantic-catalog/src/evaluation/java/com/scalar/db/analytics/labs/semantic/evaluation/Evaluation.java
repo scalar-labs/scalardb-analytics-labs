@@ -116,9 +116,9 @@ final class Evaluation {
     }
 
     @Override
-    public String complete(String instructions, String input) {
+    public String complete(String instructions, String input, JsonNode answerSchema) {
       calls.incrementAndGet();
-      return model.complete(instructions, input);
+      return model.complete(instructions, input, answerSchema);
     }
   }
 }
