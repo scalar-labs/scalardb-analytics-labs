@@ -233,8 +233,9 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
 // ---- a table ----------------------------------------------------------------------------------
 
 /**
- * The table's head: its name, then what one row is, as a definition beside the row's kind, grain,
- * and inclusion, then the meaning of the row's concept.
+ * The table's head: its name, then what one row represents in words (the business term for the
+ * row's concept if there is one, and the concept's meaning), then the row's kind and grain, and
+ * which rows are included. The concept's identifier is only a small tag: on its own it says little.
  */
 function RowHead({ table, unit, domain }: { table: TableLevel; unit: TableUnit; domain: Domain }) {
   const dataset = unit.dataset;
@@ -242,6 +243,7 @@ function RowHead({ table, unit, domain }: { table: TableLevel; unit: TableUnit; 
   const concept = selectedValue(conceptAddress);
   const conceptElement = typeof concept === "string" ? domain.concepts.get(concept) : undefined;
   const conceptMeaning = conceptElement && addressOf(conceptElement, "meaning");
+  const conceptTerms = typeof concept === "string" ? (domain.terms.get(concept) ?? []) : [];
   return (
     <header className="mb-5 rounded-md border border-border bg-card">
       <div className="flex items-baseline gap-3 px-6 pt-5 pb-4">
@@ -253,26 +255,36 @@ function RowHead({ table, unit, domain }: { table: TableLevel; unit: TableUnit; 
           <CountMarks counts={table.counts} />
         </span>
       </div>
-      <dl className="m-0 grid grid-cols-3 border-t border-line-soft">
-        <div className="px-6 py-3.5">
-          <dt className="mb-1 text-xs text-muted-foreground">{t("catalog.rowLabel")}</dt>
-          <dd className="m-0 text-sm leading-[1.75]">
-            {typeof concept === "string" ? (
-              <span className="text-[15px] font-semibold text-bright">
-                {elementName(concept)}
-                {conceptAddress && <StateMark address={conceptAddress} />}
-              </span>
-            ) : conceptAddress ? (
-              <span className="text-prose">
-                <Said address={conceptAddress} />
-              </span>
-            ) : (
-              <span className="text-muted-foreground">{t("catalog.notConfirmed")}</span>
-            )}
-          </dd>
+      <div className="border-t border-line-soft px-6 py-4">
+        <div className="mb-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+          {t("catalog.rowRepresents")}
+          {typeof concept === "string" && (
+            <span className="rounded border border-border px-1.5 font-mono text-[12px] text-ink-2">
+              {elementName(concept)}
+              {conceptAddress && <StateMark address={conceptAddress} />}
+            </span>
+          )}
         </div>
+        {typeof concept !== "string" ? (
+          <div className="text-[15px] text-prose">
+            {conceptAddress ? <Said address={conceptAddress} /> : t("catalog.notConfirmed")}
+          </div>
+        ) : (
+          <p className="prose-jp m-0 text-[16px] text-foreground">
+            {conceptTerms.length > 0 && (
+              <strong className="mr-2 font-semibold text-bright">{conceptTerms.join("、")}</strong>
+            )}
+            {conceptMeaning ? (
+              <Said address={conceptMeaning} />
+            ) : (
+              <span className="text-muted-foreground">{t("catalog.conceptMeaningUnknown")}</span>
+            )}
+          </p>
+        )}
+      </div>
+      <dl className="m-0 grid grid-cols-2 border-t border-line-soft">
         {["row-kind", "row-grain"].map((predicate) => (
-          <div key={predicate} className="border-l border-line-soft px-6 py-3.5">
+          <div key={predicate} className="border-l border-line-soft px-6 py-3.5 first:border-l-0">
             <dt className="mb-1 text-xs text-muted-foreground">{predicateTitle(predicate)}</dt>
             <dd className="m-0 text-sm leading-[1.75] text-prose">
               <Slot element={dataset} predicate={predicate} />
@@ -286,18 +298,6 @@ function RowHead({ table, unit, domain }: { table: TableLevel; unit: TableUnit; 
           <Slot element={dataset} predicate="row-inclusion" />
         </div>
       </div>
-      {conceptMeaning && (
-        <div className="border-t border-line-soft px-6 py-3.5">
-          <div className="mb-1 text-xs text-muted-foreground">
-            {t("catalog.conceptMeaning", {
-              concept: typeof concept === "string" ? elementName(concept) : "",
-            })}
-          </div>
-          <p className="prose-jp m-0">
-            <Said address={conceptMeaning} />
-          </p>
-        </div>
-      )}
     </header>
   );
 }
