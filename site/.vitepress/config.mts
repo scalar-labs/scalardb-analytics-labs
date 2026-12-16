@@ -37,6 +37,7 @@ export default withMermaid(
 					items: [
 						{ text: "Getting started", link: "/guide/getting-started" },
 						{ text: "Concepts", link: "/guide/concepts" },
+						{ text: "Using your own data", link: "/guide/your-own-data" },
 					],
 				},
 				{

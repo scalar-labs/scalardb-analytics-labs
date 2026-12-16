@@ -34,8 +34,8 @@ flowchart TB
    receives the same metadata.
 2. **Build** knowledge. The Semantic Catalog infers candidates from metadata, data, documents, and a
    language model.
-3. **Review** the candidates. Machine judgement adopts what the signals support, and the semantics
-   owner decides the rest.
+3. **Review** the candidates. Machine judgement confirms what checks against the data support, as
+   far as the user policy allows, and the semantics owner decides the rest.
 4. **Ask**. The Query Agent reads confirmed knowledge, composes SQL, and runs it in the Query
    Engine.
 5. **Feed back**. Knowledge the agent found missing becomes input to the next build.
@@ -44,7 +44,8 @@ flowchart TB
 
 | Part | What it is |
 | --- | --- |
-| Workspace | The unit of state a command works on: one catalog in a PostgreSQL store you provide |
+| Workspace | A directory holding `workspace.json`, which points to one catalog in the catalog store |
+| Catalog store | A PostgreSQL database you provide, holding the catalogs |
 | Data source | A registered PostgreSQL or MySQL database, addressed in SQL as `source.namespace.table` |
 | Physical Catalog | The registered sources and their tables, columns, and types |
 | Query Engine | DuckDB, embedded in the CLI, which reads the sources where they are |
@@ -55,16 +56,30 @@ flowchart TB
 
 | Term | Meaning |
 | --- | --- |
+| Domain | A catalog's Semantic Catalog; one per workspace, with its own policy, languages, and owner |
 | Fact | One claim, such as "an order counts as a sale unless it is cancelled or returned" |
 | Candidate | A Fact a build proposed and nobody has confirmed yet |
 | Confirmed | Adopted by machine judgement or by the semantics owner's consent |
 | Generator | The build step that proposes one kind of Fact |
-| User policy | How much the domain lets machine judgement confirm: `full-auto`, `auto`, or `manual` |
-| Catalog Snapshot | The catalog as of one commit; an agent reads one throughout a question |
+| User policy | How much machine judgement may confirm: `full-auto` (everything), `auto` (the default: what checks or a model judge sound), or `manual` (nothing) |
+| Commit | One recorded change to the domain, such as a confirmation |
+| Catalog Snapshot | The domain as of one commit; an agent reads one throughout a question |
+| URN | The identifier of a snapshot, a Fact, or a Fact revision (a Fact as of one change), cited in answers |
 | Semantics owner | The person accountable for what a domain's data means |
 
 The agent cites the Catalog Snapshot and the Facts it used, so an answer can be traced to the
 knowledge behind it.
+
+## Why a catalog, not a prompt
+
+An agent could read a glossary directly. The catalog adds what a prompt cannot:
+
+| A glossary in the prompt | The Semantic Catalog |
+| --- | --- |
+| Prose the agent interprets anew on every question | Facts tied to tables and columns, checked against the data |
+| No record of who agreed to it | Each Fact confirmed by policy or by the semantics owner, with its evidence |
+| Changes silently between questions | One Catalog Snapshot per question, cited with the answer |
+| Gaps go unnoticed | The agent reports missing knowledge, which feeds the next build |
 
 ## How a command runs
 

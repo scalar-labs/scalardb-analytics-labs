@@ -12,7 +12,7 @@ scalardb-analytics <command> [options]
 | Output | One versioned JSON envelope per line on standard output |
 | Exit code | `0` success, `1` classified failure (an `error` envelope), `2` invalid usage |
 | Secrets | Passwords come from an environment variable or standard input, never from arguments, and never appear in output |
-| `--file -` | Reads the JSON or SQL input from standard input |
+| `--file -` | `semantic` commands read their JSON input from standard input; `query` uses `--stdin` instead |
 
 Every envelope names its schema and version:
 
@@ -33,6 +33,8 @@ scalardb-analytics workspace init --workspace ./workspace --catalog analytics \
 ```
 
 Later commands need the store password in the named variable. The URL must not embed credentials.
+The store user must be able to create schemas and tables; see
+[Using your own data](../guide/your-own-data.md#catalog-store).
 
 ### Semantic Catalog settings
 
@@ -40,10 +42,10 @@ Set under `semanticCatalog` in `workspace.json`:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `languageModel` | none | `{"adapter": "claude" \| "codex" \| "command", "model": ...}`; required by `semantic build` and `semantic translate` |
+| `languageModel` | none | `{"adapter": "claude" \| "codex" \| "command", "model": ...}`; required by `semantic build` and `semantic translate`. See [Language model](../guide/your-own-data.md#language-model) |
 | `languages` | `["en"]` | The languages the domain's readers use, as BCP 47 tags |
-| `primaryLanguage` | first of `languages` | The language descriptions are recorded in; fixed once the domain exists |
-| `modelInput` | counts only | Whether row counts and statistics (`countStatistics`) and value samples (`valueSamples`) reach the model |
+| `primaryLanguage` | first of `languages` | The language descriptions are recorded in; fixed once the domain is created by the first `source register` or `semantic` command |
+| `modelInput` | `{"countStatistics": true, "valueSamples": false}` | Whether sample statistics and up to five values per column reach the model |
 | `sampleSize` | `100000` | The most rows a data check reads from a table |
 | `constructionQueryTimeLimitSeconds` | `60` | The time limit of one data-check query |
 
@@ -58,7 +60,7 @@ Set under `semanticCatalog` in `workspace.json`:
 
 | Command | Does |
 | --- | --- |
-| `source register --name N --type postgresql\|mysql --host H --port P --database D --user U (--password-env VAR \| --password-stdin)` | Registers a source and retrieves its table metadata |
+| `source register --name N --type postgresql\|mysql --host H --port P --database D --user U (--password-env VAR \| --password-stdin)` | Registers a source and retrieves its table metadata. Use a read-only account |
 | `source list` | Lists registered sources |
 | `source show NAME` | Shows one source, without its password |
 | `metadata list --source NAME` | Lists namespaces, tables, and columns |
@@ -77,8 +79,9 @@ echo 'SELECT 1' | scalardb-analytics query --workspace ./workspace --stdin
 | `--sql`, `--file`, `--stdin` | Exactly one, giving a single read-only `SELECT` |
 | `--time-limit-seconds N` | Stops the query after `N` seconds |
 
-The result carries Arrow types in `fields` and at most 1,000 rows, with `truncated` set when more
-exist. Dates and times are ISO-8601 strings. `Ctrl-C` cancels a running query.
+The result carries Arrow types in `fields`, such as `Int(32, true)` for a signed 32-bit integer, and
+at most 1,000 rows, with `truncated` set when more exist. Dates and times are ISO-8601 strings.
+`Ctrl-C` cancels a running query.
 
 ## Semantic Catalog
 
@@ -94,7 +97,34 @@ exist. Dates and times are ISO-8601 strings. `Ctrl-C` cancels a running query.
 | `semantic present --kind K --fact URN... --context TEXT` | Records that items were presented for judgement |
 | `semantic answer --file FILE` | Submits consent, rejection, or corrections |
 | `semantic select --fact-address URN --fact URN --passed-over URN... --wording TEXT` | Resolves a conflict |
-| `semantic policy check\|set PRESET` | Checks or sets the user policy: `full-auto`, `auto`, or `manual` |
+| `semantic policy check PRESET` | Shows what changing to a preset would do |
+| `semantic policy set PRESET --reason TEXT` | Sets the user policy: `full-auto`, `auto` (default), or `manual`; see [User policy](../guide/your-own-data.md#user-policy) |
+
+### Review by hand
+
+The agent normally does this. By hand:
+
+1. `semantic review` lists the items awaiting review, each with its Fact URN and evidence.
+2. `semantic present --kind confirmation --fact <urn>... --context "..."` records that you are
+   judging them, and prints a `presentation` number.
+3. `semantic answer --file answers.json` records the answers:
+
+```json
+{"answers": [
+  {"fact": "<fact-urn>", "type": "consent", "wording": "OK", "presentation": 1},
+  {"fact": "<fact-urn>", "type": "rejection", "wording": "Returns are not sales", "presentation": 1}
+]}
+```
+
+| `type` | Meaning |
+| --- | --- |
+| `consent` | Confirm the candidate |
+| `rejection` | Reject it |
+| `correction` | Reject it and say what is right, with `contextSummary` |
+| `unknown` | You cannot judge it |
+
+When Facts compete for the same point, `semantic review` lists a conflict; present it with
+`--kind conflict` and choose one with `semantic select`.
 
 ### Read
 

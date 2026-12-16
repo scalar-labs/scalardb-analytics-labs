@@ -1,29 +1,41 @@
 # Getting started
 
-Install the CLI and run a first query.
+Install the CLI, connect it to a catalog store, and run a first query.
+
+ScalarDB Analytics Labs is where the next architecture of ScalarDB Analytics is built. It installs
+on its own; nothing else from ScalarDB is needed.
 
 ## Requirements
 
-- macOS on Apple silicon, or Linux on x86_64 or arm64
-- Java 25 or later, through `JAVA_HOME` or `java` on `PATH`
-- A PostgreSQL database for the catalog store
+| For | You need |
+| --- | --- |
+| Running the CLI | macOS on Apple silicon, or Linux on x86_64 or arm64, with Java 25 or later through `JAVA_HOME` or `java` on `PATH` |
+| The catalog store | A PostgreSQL database and a user that can create schemas and tables in it, such as its owner |
+| Building the Semantic Catalog (not needed to query) | A signed-in [Claude Code](https://claude.com/claude-code) or Codex CLI; see [Using your own data](./your-own-data.md#language-model) |
+
+The catalog store keeps the catalogs: the registered sources and what the Semantic Catalog knows.
+It can be an empty database; the CLI creates what it needs on first use.
 
 ## 1. Install
 
 Download the archive for your platform (`osx_arm64`, `linux_amd64`, or `linux_arm64`) from
-[GitHub Releases](https://github.com/scalar-labs/scalardb-analytics-labs/releases):
+[GitHub Releases](https://github.com/scalar-labs/scalardb-analytics-labs/releases). The
+[changelog](../changelog.md) lists the versions. With the `gh` CLI:
 
 ```sh
-gh release download v<version> --repo scalar-labs/scalardb-analytics-labs \
-  --pattern 'scalardb-analytics-<version>-<platform>.tar.gz'
-tar -xzf scalardb-analytics-<version>-<platform>.tar.gz
-cd scalardb-analytics-<version>-<platform>
+gh release download v2026.11.24 --repo scalar-labs/scalardb-analytics-labs \
+  --pattern 'scalardb-analytics-2026.11.24-linux_amd64.tar.gz'
+tar -xzf scalardb-analytics-2026.11.24-linux_amd64.tar.gz
+cd scalardb-analytics-2026.11.24-linux_amd64
 ```
+
+The archive contains everything else, including DuckDB and the connectors.
 
 ## 2. Create a workspace
 
-A workspace points the CLI at its catalog store. The password is read from the named environment
-variable and never written to disk.
+A workspace is a directory holding `workspace.json`, which names the catalog store and one catalog
+in it. The store password is read from the environment variable you name and never written to the
+workspace.
 
 ```sh
 export CATALOG_PASSWORD=...
@@ -34,6 +46,11 @@ bin/scalardb-analytics workspace init \
   --store-user catalog_user \
   --store-password-env CATALOG_PASSWORD
 ```
+
+| Option | Meaning |
+| --- | --- |
+| `--catalog` | A name for this catalog; one store can hold several. It does not appear in SQL |
+| `--store-jdbc-url` | The catalog store database, without credentials |
 
 ## 3. Run a query
 
@@ -51,7 +68,8 @@ bin/scalardb-analytics query --workspace ./analytics-workspace --sql "SELECT 1 A
 }
 ```
 
-The output is abridged and pretty-printed; the CLI prints one line.
+The CLI prints this on one line, with an `executionId` as well. `schemaVersion` is the version of
+the output format. This query reads no data source yet; the tutorials register some.
 
 ## Next steps
 
@@ -60,3 +78,5 @@ The output is abridged and pretty-printed; the CLI prints one line.
   sources and join them.
 - [Answer with the Semantic Catalog](../tutorials/agent-loop.md): have an AI agent build the
   catalog and answer a business question.
+- [Using your own data](./your-own-data.md): what to set up before pointing the CLI at real
+  databases.

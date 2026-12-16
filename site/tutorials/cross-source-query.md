@@ -49,7 +49,8 @@ printf '%s\n' crm-reader-password | "$CLI" source register --workspace ./workspa
   --user reader --password-stdin
 ```
 
-The catalog keeps the source passwords, so later commands need only `CATALOG_PASSWORD`.
+The catalog keeps the source passwords, so later commands need only `CATALOG_PASSWORD`. The sample
+accounts are read-only; use read-only accounts for your own sources too.
 
 ## 4. Look at the tables
 
@@ -77,7 +78,19 @@ One source:
 {"rows":[[1001,"2026-09-01","shipped",1200],[1002,"2026-09-03","shipped",450],[1003,"2026-09-10","cancelled",300]],"truncated":false,...}
 ```
 
-Both sources, from [`queries/revenue-by-region.sql`](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/quickstart/queries/revenue-by-region.sql):
+Both sources, from `queries/revenue-by-region.sql`: shipped orders from PostgreSQL joined to customer
+regions from MySQL.
+
+```sql
+SELECT c.region,
+       count(*)              AS orders,
+       sum(o.amount)::BIGINT AS revenue
+FROM warehouse.public.orders AS o
+JOIN crm.crm.customers AS c ON o.customer_id = c.id
+WHERE o.status = 'shipped'
+GROUP BY c.region
+ORDER BY revenue DESC
+```
 
 ```sh
 "$CLI" query --workspace ./workspace --file queries/revenue-by-region.sql
@@ -87,9 +100,13 @@ Both sources, from [`queries/revenue-by-region.sql`](https://github.com/scalar-l
 {"rows":[["APAC",2,3400],["EMEA",3,3150]],"truncated":false,...}
 ```
 
+Here you wrote the SQL and chose `status = 'shipped'` yourself. The
+[next tutorial](./agent-loop.md) has an agent find such rules in the Semantic Catalog.
+
 ## 6. Try a failure
 
-Only a single read-only `SELECT` runs:
+Only a single read-only `SELECT` runs. A failure prints an error envelope on standard output and
+exits with `1`:
 
 ```sh
 "$CLI" query --workspace ./workspace --sql 'DELETE FROM warehouse.public.orders'

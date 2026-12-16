@@ -22,7 +22,7 @@ flowchart TB
   input[Source metadata, documents, feedback] --> tasks[Build tasks]
   tasks --> gen[Generators propose candidates<br/>with data checks and a language model]
   gen --> policy{User policy}
-  policy -->|signals settle it| machine[Machine judgement]
+  policy -->|checks or a model settle it| machine[Machine judgement]
   policy -->|needs a person| review[Review by the semantics owner]
   machine --> confirmed[Confirmed]
   review --> confirmed

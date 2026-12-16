@@ -14,7 +14,7 @@ The answer is **18,000 yen from two customers**. Getting there needs knowledge n
 | --- | --- |
 | Cancelled and returned orders are not sales | 26,000 |
 | Email addresses match without letter case | 6,000: `SATO@example.com` is missed |
-| An online customer and a store member are the same person when their email addresses match | No way to link the two sources |
+| An online customer and a store member are the same person when their email addresses match | No answer: nothing the tables declare links the two sources |
 
 A [glossary](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/agent-loop/docs/glossary.md)
 states this knowledge in prose. The catalog turns it into Facts.
@@ -26,8 +26,8 @@ flowchart LR
   glossary[glossary.md] --> sc
   sc <-->|review| you([You, the semantics owner])
   sc --> agent[Claude Code]
-  agent -->|SQL| shop
-  agent -->|SQL| pos
+  agent -->|SQL through the CLI| shop
+  agent -->|SQL through the CLI| pos
 ```
 
 ## Prerequisites
@@ -76,7 +76,7 @@ printf '%s\n' pos-reader-password | scalardb-analytics source register --workspa
 scalardb-analytics semantic document register --workspace ./workspace docs/glossary.md
 ```
 
-Each registration queues build tasks for the catalog.
+Each registration queues build tasks for the catalog; the build in step 4 runs them.
 
 ## 3. Start the agent
 
@@ -100,9 +100,16 @@ The plugin adds four commands:
 /scalardb-analytics:build
 ```
 
-The agent runs the build in the background and presents items per table as they become reviewable:
-those the evidence supports together, and those that need your judgement one by one. Reply with
-"all OK", or say which are wrong and what is right.
+The agent runs `semantic build --watch` in the background. Under the default `auto` policy, machine
+judgement confirms what checks against the data support, or what a separate model call judges sound;
+the agent brings you the rest, per table,
+as they become reviewable:
+
+- items the review material suggests you consent to, one line each, to accept together;
+- items that need your judgement, one by one, with the evidence for and against.
+
+Reply with "all OK", or say which are wrong and what is right. The agent records your answers as
+the semantics owner's.
 
 New items appear for a while, because confirmed knowledge lets further steps run. The review is
 done when nothing awaits review and the build is idle.
