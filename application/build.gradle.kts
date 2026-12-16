@@ -80,6 +80,60 @@ spotless {
     }
 }
 
+// Web UI
+
+// The Web UI is a React application built with Vite. Its build needs Node.js with Corepack, which
+// runs the pnpm version that package.json pins; the archive needs neither.
+val webSource = layout.projectDirectory.dir("src/main/web")
+val webOutput = layout.buildDirectory.dir("web")
+
+fun Exec.runsPnpm(vararg arguments: String) {
+    workingDir(webSource)
+    environment("COREPACK_ENABLE_DOWNLOAD_PROMPT", "0")
+    commandLine(listOf("corepack", "pnpm") + arguments)
+}
+
+val webInstall = tasks.register<Exec>("webInstall") {
+    group = "web"
+    description = "Installs the Web UI's locked dependencies."
+    inputs.files(webSource.file("package.json"), webSource.file("pnpm-lock.yaml"))
+    outputs.dir(webSource.dir("node_modules"))
+    runsPnpm("install", "--frozen-lockfile")
+}
+
+val webSources = fileTree(webSource) {
+    exclude("node_modules/**", "dist/**")
+}
+
+val webBuild = tasks.register<Exec>("webBuild") {
+    group = "web"
+    description = "Builds the Web UI into static files."
+    dependsOn(webInstall)
+    inputs.files(webSources)
+    outputs.dir(webOutput)
+    environment("WEB_UI_OUT_DIR", webOutput.get().asFile.absolutePath)
+    runsPnpm("build")
+}
+
+val webCheck = tasks.register<Exec>("webCheck") {
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    description = "Type-checks and lints the Web UI."
+    dependsOn(webInstall)
+    inputs.files(webSources)
+    runsPnpm("check")
+}
+
+tasks.processResources {
+    from(webBuild) {
+        exclude("THIRD-PARTY-NOTICES.txt")
+        into("META-INF/scalardb-analytics/web")
+    }
+}
+
+tasks.check {
+    dependsOn(webCheck)
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:all")
 }
@@ -277,6 +331,11 @@ distributions {
                 into("provenance")
             }
             from(stageComponentMaterial)
+            // The licenses of the JavaScript packages the Web UI bundles.
+            from(webBuild) {
+                include("THIRD-PARTY-NOTICES.txt")
+                into("licenses/web-ui")
+            }
             from(tasks.named("generateLicenseReport")) {
                 into("licenses/third-party")
             }

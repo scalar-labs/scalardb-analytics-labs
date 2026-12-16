@@ -36,6 +36,11 @@ embedded Physical Catalog and packaging the connectors also needs:
 The upstream catalog modules compile with their own Java toolchains, which Gradle provisions
 automatically.
 
+The Web UI (`application/src/main/web`) builds with Node.js 24 and its bundled Corepack, which runs
+the pnpm version that `package.json` pins. `./gradlew check` also type-checks and lints it. To work
+on it with live reload against a running `scalardb-analytics serve`, run `corepack pnpm install`
+and `corepack pnpm dev` in that directory; the dev server forwards `/api` to `127.0.0.1:7466`.
+
 ## Build the distribution
 
 Build the CLI distribution archive:

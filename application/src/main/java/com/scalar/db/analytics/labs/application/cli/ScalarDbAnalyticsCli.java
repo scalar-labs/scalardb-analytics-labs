@@ -9,6 +9,7 @@ import com.scalar.db.analytics.labs.application.cli.catalog.SourceCommand;
 import com.scalar.db.analytics.labs.application.cli.query.QueryCommand;
 import com.scalar.db.analytics.labs.application.cli.semantic.SemanticCommand;
 import com.scalar.db.analytics.labs.application.cli.workspace.WorkspaceCommand;
+import com.scalar.db.analytics.labs.application.web.InProcessCli;
 import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -16,10 +17,11 @@ import java.util.Map;
 import picocli.CommandLine;
 
 /** Owns the standalone CLI transport and its process-facing input and output. */
-public final class ScalarDbAnalyticsCli implements AutoCloseable {
+public final class ScalarDbAnalyticsCli implements InProcessCli {
   private final CommandLine commandLine;
   private final QueryCommand queryCommand;
   private final SemanticCommand.SemanticBuildCommand buildCommand;
+  private final ServeCommand serveCommand;
 
   public ScalarDbAnalyticsCli(PrintStream standardOutput, PrintStream standardError) {
     this(System.in, standardOutput, standardError, System.getenv());
@@ -46,6 +48,14 @@ public final class ScalarDbAnalyticsCli implements AutoCloseable {
     buildCommand = new SemanticCommand.SemanticBuildCommand(environment);
     commandLine.addSubcommand(
         "semantic", SemanticCommand.create(buildCommand, standardInput, environment));
+    // Each request of the Web UI runs its command in a CLI of its own, with the served workspace.
+    serveCommand =
+        new ServeCommand(
+            environment,
+            servedEnvironment ->
+                (input, output, error) ->
+                    new ScalarDbAnalyticsCli(input, output, error, servedEnvironment));
+    commandLine.addSubcommand("serve", serveCommand);
     commandLine.setOut(new java.io.PrintWriter(standardOutput, true, StandardCharsets.UTF_8));
     commandLine.setErr(new java.io.PrintWriter(standardError, true, StandardCharsets.UTF_8));
   }
@@ -55,16 +65,19 @@ public final class ScalarDbAnalyticsCli implements AutoCloseable {
     return commandLine;
   }
 
+  @Override
   public int execute(String... arguments) {
     return commandLine.execute(arguments);
   }
 
   /**
-   * Delivers an interrupt: cancels a running query, or asks a watching build run to stop after its
-   * current task. Returns false when nothing took the interrupt, so the process stops at once.
+   * Delivers an interrupt: cancels a running query, asks a watching build run to stop after its
+   * current task, or stops serving the Web UI. Returns false when nothing took the interrupt, so
+   * the process stops at once.
    */
+  @Override
   public boolean cancel() {
-    return queryCommand.cancel() || buildCommand.requestStop();
+    return queryCommand.cancel() || buildCommand.requestStop() || serveCommand.requestStop();
   }
 
   @Override
