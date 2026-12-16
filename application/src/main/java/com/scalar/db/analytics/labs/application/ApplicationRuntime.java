@@ -19,7 +19,6 @@ import com.scalar.db.analytics.labs.query.QueryEngineException;
 import com.scalar.db.analytics.labs.query.QueryError;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -85,8 +84,9 @@ public final class ApplicationRuntime implements AutoCloseable {
     if (queryEngine != null) {
       throw new IllegalStateException("A Query Engine is already running");
     }
-    var attachments = sourceAttachments(catalogName);
-    if (!attachments.isEmpty()) {
+    var dataSources = physicalCatalog.listDataSources(catalogName);
+    var attachments = new ArrayList<SourceAttachment>();
+    if (!dataSources.isEmpty()) {
       // The extension uses the library initialized in the process when it loads, so the runtime
       // initializes it first and keeps the settings and the shutdown.
       try {
@@ -95,6 +95,17 @@ public final class ApplicationRuntime implements AutoCloseable {
         throw new QueryEngineException(
             UUID.randomUUID().toString(),
             new QueryError.InitializationFailed("The connector API library could not be loaded."));
+      }
+      for (var dataSource : dataSources) {
+        var registration =
+            physicalCatalog
+                .resolveRegistration(catalogName, dataSource.name())
+                .orElseThrow(
+                    () ->
+                        new PhysicalCatalogException(
+                            new PhysicalCatalogError.OperationFailed(
+                                "A data source was removed while the Query Engine started.")));
+        attachments.add(ConnectorPath.attachment(dataSource.name(), registration));
       }
     }
     var engine = new DuckDbQueryEngine(nativeCatalogProvider(physicalCatalog), attachments);
@@ -150,22 +161,6 @@ public final class ApplicationRuntime implements AutoCloseable {
     }
     first.addSuppressed(next);
     return first;
-  }
-
-  private List<SourceAttachment> sourceAttachments(String catalogName) {
-    var attachments = new ArrayList<SourceAttachment>();
-    for (var dataSource : physicalCatalog.listDataSources(catalogName)) {
-      var connection =
-          physicalCatalog
-              .resolveConnection(catalogName, dataSource.name())
-              .orElseThrow(
-                  () ->
-                      new PhysicalCatalogException(
-                          new PhysicalCatalogError.OperationFailed(
-                              "A data source was removed while the Query Engine started.")));
-      attachments.add(ConnectorPath.attachment(dataSource.name(), connection));
-    }
-    return attachments;
   }
 
   private static NativeCatalogProvider nativeCatalogProvider(PhysicalCatalog physicalCatalog) {

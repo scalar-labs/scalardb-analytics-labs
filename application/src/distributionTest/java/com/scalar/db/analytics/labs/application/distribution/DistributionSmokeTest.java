@@ -215,7 +215,7 @@ class DistributionSmokeTest {
   @Order(5)
   void registersASource() throws Exception {
     var source = requireEnvironment().server(SOURCE);
-    var registered = registerSource("warehouse", "SOURCE_PASSWORD", credentials);
+    var registered = registerSource("warehouse", requireEnvironment().server(SOURCE).password());
     assertSuccessful(registered, "scalardb-analytics/source");
     assertThat(registered.allOutput()).doesNotContain(source.password());
 
@@ -282,8 +282,7 @@ class DistributionSmokeTest {
   void classifiesAndRedactsFailures() throws Exception {
     var secret = "secret-" + UUID.randomUUID();
 
-    var wrongPassword =
-        registerSource("unreachable", "WRONG_PASSWORD", Map.of("WRONG_PASSWORD", secret));
+    var wrongPassword = registerSource("unreachable", secret);
     assertError(wrongPassword, "DATA_SOURCE_UNREACHABLE");
     assertThat(wrongPassword.allOutput()).doesNotContain(secret);
 
@@ -371,31 +370,26 @@ class DistributionSmokeTest {
         + "}";
   }
 
-  private Result registerSource(String name, String passwordVariable, Map<String, String> variables)
-      throws Exception {
+  /** Registers the source with its JSON, password included, on standard input. */
+  private Result registerSource(String name, String password) throws Exception {
     var source = requireEnvironment().server(SOURCE);
-    var environmentVariables = new HashMap<>(credentials);
-    environmentVariables.putAll(variables);
-    return run(
-        environmentVariables,
-        "source",
-        "register",
-        "--workspace",
-        workspace,
-        "--name",
-        name,
-        "--type",
-        "postgresql",
-        "--host",
-        source.host(),
-        "--port",
-        Integer.toString(source.port()),
-        "--database",
-        "postgres",
-        "--user",
-        "postgres",
-        "--password-env",
-        passwordVariable);
+    return requireEnvironment()
+        .runWithInput(
+            credentials,
+            """
+                {"connector": "postgresql",
+                 "options": {"host": "%s", "port": %d, "database": "postgres",
+                             "user": "postgres", "password": "%s"}}
+                """
+                .formatted(source.host(), source.port(), password),
+            "source",
+            "register",
+            "--workspace",
+            workspace,
+            "--name",
+            name,
+            "--file",
+            "-");
   }
 
   private Result run(String... arguments) throws Exception {

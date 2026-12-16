@@ -12,13 +12,11 @@ import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Message;
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Converts between labs connection settings and upstream provider payloads, and removes credentials
- * from payloads that leave the embedded catalog.
+ * Removes credentials from the upstream provider payloads that leave the embedded catalog.
  *
  * <p>The upstream catalog stores the full payload, including the password, and returns it in every
  * data source, namespace, and table message. This class is the single place that strips those
@@ -28,35 +26,10 @@ final class ProviderPayloads {
   static final String PAYLOAD_FIELD = "provider_payload_json";
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
-  private static final String POSTGRESQL = "postgresql";
-  private static final String MYSQL = "mysql";
   private static final Set<String> CREDENTIAL_KEYWORDS =
       Set.of("password", "secret", "token", "credential", "key");
 
   private ProviderPayloads() {}
-
-  static String toPayload(DataSourceConnection connection) {
-    ObjectNode payload = MAPPER.createObjectNode();
-    switch (connection) {
-      case DataSourceConnection.PostgreSql postgreSql -> {
-        payload.put("type", POSTGRESQL);
-        payload.put("host", postgreSql.host());
-        payload.put("port", postgreSql.port());
-        payload.put("username", postgreSql.username());
-        payload.put("password", postgreSql.password().reveal());
-        payload.put("database", postgreSql.database());
-      }
-      case DataSourceConnection.MySql mySql -> {
-        payload.put("type", MYSQL);
-        payload.put("host", mySql.host());
-        payload.put("port", mySql.port());
-        payload.put("username", mySql.username());
-        payload.put("password", mySql.password().reveal());
-        mySql.database().ifPresent(database -> payload.put("database", database));
-      }
-    }
-    return payload.toString();
-  }
 
   /** Returns the payload without any credential-bearing field. */
   static String redactPayload(String payload) {
@@ -97,34 +70,6 @@ final class ProviderPayloads {
   static <M extends Message> M redactMessages(M message) {
     Message redacted = redact(message);
     return redacted == null ? message : (M) redacted;
-  }
-
-  static Optional<DataSourceDescriptor> toDescriptor(
-      String catalogName, String name, String redactedPayload) {
-    JsonNode payload;
-    try {
-      payload = MAPPER.readTree(redactedPayload);
-    } catch (JsonProcessingException e) {
-      return Optional.empty();
-    }
-    DataSourceDescriptor.Type type;
-    switch (payload.path("type").asText()) {
-      case POSTGRESQL -> type = DataSourceDescriptor.Type.POSTGRESQL;
-      case MYSQL -> type = DataSourceDescriptor.Type.MYSQL;
-      default -> {
-        return Optional.empty();
-      }
-    }
-    JsonNode database = payload.path("database");
-    return Optional.of(
-        new DataSourceDescriptor(
-            catalogName,
-            name,
-            type,
-            payload.path("host").asText(),
-            payload.path("port").asInt(),
-            database.isTextual() ? Optional.of(database.asText()) : Optional.empty(),
-            payload.path("username").asText()));
   }
 
   private static boolean isCredentialField(String name) {

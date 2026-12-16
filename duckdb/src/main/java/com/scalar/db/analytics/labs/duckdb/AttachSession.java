@@ -16,7 +16,10 @@ public interface AttachSession {
   void setVariable(String name, String value) throws SourceAttachException;
 
   /** Sets a DuckDB session variable from a bound parameter. */
-  void setVariable(String name, int value) throws SourceAttachException;
+  void setVariable(String name, long value) throws SourceAttachException;
+
+  /** Sets a DuckDB session variable from a bound parameter. */
+  void setVariable(String name, boolean value) throws SourceAttachException;
 
   /** Removes a DuckDB session variable. Removing an unset variable succeeds. */
   void resetVariable(String name) throws SourceAttachException;

@@ -87,9 +87,19 @@ final class SourceAttachments {
     }
 
     @Override
-    public void setVariable(String name, int value) throws SourceAttachException {
+    public void setVariable(String name, long value) throws SourceAttachException {
       try (var statement = connection.prepareStatement(setVariableSql(name))) {
-        statement.setInt(1, value);
+        statement.setLong(1, value);
+        statement.execute();
+      } catch (SQLException e) {
+        throw new SourceAttachException();
+      }
+    }
+
+    @Override
+    public void setVariable(String name, boolean value) throws SourceAttachException {
+      try (var statement = connection.prepareStatement(setVariableSql(name))) {
+        statement.setBoolean(1, value);
         statement.execute();
       } catch (SQLException e) {
         throw new SourceAttachException();

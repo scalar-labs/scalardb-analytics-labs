@@ -19,6 +19,7 @@ import com.scalar.db.analytics.labs.semantic.model.Hierarchy;
 import com.scalar.db.analytics.labs.semantic.model.Review;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -92,7 +93,6 @@ class SemanticBuildCliIntegrationTest {
     domain = catalogName.replace('_', '-');
     environment = new HashMap<>();
     environment.put("STORE_PASSWORD", STORE.getPassword());
-    environment.put("POSTGRES_PASSWORD", POSTGRES_PASSWORD);
     assertSuccessful(
         execute(
             "workspace",
@@ -362,18 +362,26 @@ class SemanticBuildCliIntegrationTest {
             workspace.toString(),
             "--name",
             "warehouse",
-            "--type",
-            "postgresql",
-            "--host",
-            POSTGRES.getHost(),
-            "--port",
-            Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
-            "--database",
-            POSTGRES.getDatabaseName(),
-            "--user",
-            POSTGRES.getUsername(),
-            "--password-env",
-            "POSTGRES_PASSWORD"));
+            "--file",
+            postgresSourceFile().toString()));
+  }
+
+  private Path postgresSourceFile() throws IOException {
+    var sourceFile = temporaryDirectory.resolve("warehouse.json");
+    Files.writeString(
+        sourceFile,
+        """
+        {"connector": "postgresql",
+         "options": {"host": "%s", "port": %d, "database": "%s", "user": "%s",
+                     "password": "%s"}}
+        """
+            .formatted(
+                POSTGRES.getHost(),
+                POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
+                POSTGRES.getDatabaseName(),
+                POSTGRES.getUsername(),
+                POSTGRES_PASSWORD));
+    return sourceFile;
   }
 
   private static boolean isState(BuildTask task, BuildTask.State state) {

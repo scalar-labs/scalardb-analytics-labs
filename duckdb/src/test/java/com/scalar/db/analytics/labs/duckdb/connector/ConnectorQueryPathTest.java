@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.scalar.db.analytics.labs.duckdb.DuckDbQueryEngine;
 import com.scalar.db.analytics.labs.duckdb.SourceAttachment;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import com.scalar.db.analytics.labs.physical.Secret;
 import com.scalar.db.analytics.labs.query.QueryEngineException;
 import com.scalar.db.analytics.labs.query.QueryError;
@@ -19,9 +19,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.apache.arrow.vector.util.Text;
 import org.jspecify.annotations.Nullable;
@@ -227,25 +227,37 @@ class ConnectorQueryPathTest {
   }
 
   private static SourceAttachment postgresSource(String name, String password) {
-    return ConnectorPath.attachment(
-        name,
-        new DataSourceConnection.PostgreSql(
-            POSTGRES.getHost(),
-            POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-            POSTGRES.getDatabaseName(),
-            POSTGRES.getUsername(),
-            Secret.of(password)));
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", text(POSTGRES.getHost()));
+    options.put("port", integer(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)));
+    options.put("database", text(POSTGRES.getDatabaseName()));
+    options.put("user", text(POSTGRES.getUsername()));
+    options.put("password", new DataSourceRegistration.Option.Hidden(Secret.of(password)));
+    return ConnectorPath.attachment(name, new DataSourceRegistration("postgresql", options));
   }
 
   private static SourceAttachment mysqlSource(String name) {
-    return ConnectorPath.attachment(
-        name,
-        new DataSourceConnection.MySql(
-            MYSQL.getHost(),
-            MYSQL.getMappedPort(MYSQL_PORT),
-            Optional.of(MYSQL_DATABASE),
-            MYSQL_USER,
-            Secret.of(MYSQL_PASSWORD)));
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", text(MYSQL.getHost()));
+    options.put("port", integer(MYSQL.getMappedPort(MYSQL_PORT)));
+    options.put("user", text(MYSQL_USER));
+    options.put("password", new DataSourceRegistration.Option.Hidden(Secret.of(MYSQL_PASSWORD)));
+    // MySQL declares BOOL and BOOLEAN as tinyint(1), which therefore reads as BOOLEAN.
+    options.put(
+        "tinyint1_as_boolean",
+        new DataSourceRegistration.Option.Plain(
+            new DataSourceRegistration.Value.BooleanValue(true)));
+    return ConnectorPath.attachment(name, new DataSourceRegistration("mysql", options));
+  }
+
+  private static DataSourceRegistration.Option text(String value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.StringValue(value));
+  }
+
+  private static DataSourceRegistration.Option integer(long value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.IntegerValue(value));
   }
 
   private static List<String> postgresStatementsContaining(String marker) {

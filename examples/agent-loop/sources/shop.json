@@ -1,0 +1,9 @@
+{
+  "connector": "postgresql",
+  "options": {
+    "host": "127.0.0.1",
+    "port": 25433,
+    "database": "shop",
+    "user": "reader"
+  }
+}

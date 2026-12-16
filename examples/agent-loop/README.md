@@ -44,6 +44,7 @@ source grants the CLI a read-only account.
 
 - Java 25 or later, selected through `JAVA_HOME` or the `java` command on `PATH`
 - Docker with Docker Compose
+- [jq](https://jqlang.org/), to add each source's password to its JSON when registering it
 - What the repository build needs; see [Build prerequisites](../../DEVELOPMENT.md#build-prerequisites)
 - A signed-in [Claude Code](https://claude.com/claude-code) (`claude`) on `PATH`. The catalog uses
   it as its language model, and you run the agent in it. Check it with `claude -p "say ok"`.
@@ -106,21 +107,18 @@ Set them before the first registration below, which creates the domain. See
 ## 4. Register the sources and the glossary
 
 ```console
-export SHOP_PASSWORD=shop-reader-password
-scalardb-analytics source register --workspace ./workspace \
-  --name shop --type postgresql \
-  --host 127.0.0.1 --port 25433 --database shop \
-  --user reader --password-env SHOP_PASSWORD
+jq --arg password shop-reader-password '.options.password = $password' sources/shop.json |
+  scalardb-analytics source register --workspace ./workspace --name shop --file -
 
-printf '%s\n' pos-reader-password | scalardb-analytics source register --workspace ./workspace \
-  --name pos --type mysql \
-  --host 127.0.0.1 --port 13307 --database pos \
-  --user reader --password-stdin
+jq --arg password pos-reader-password '.options.password = $password' sources/pos.json |
+  scalardb-analytics source register --workspace ./workspace --name pos --file -
 
 scalardb-analytics semantic document register --workspace ./workspace docs/glossary.md
 ```
 
-Registering a source passes the metadata of its four tables to the Semantic Catalog, and
+Each JSON file in `sources/` names the source's Connector and connection options, and `jq` adds
+the password on the way to standard input, so it is never written to a file. Registering a source passes the metadata
+of its four tables to the Semantic Catalog, and
 registering the glossary makes it a document the catalog's Generators read and cite. Both create
 build tasks; nothing has run them yet.
 

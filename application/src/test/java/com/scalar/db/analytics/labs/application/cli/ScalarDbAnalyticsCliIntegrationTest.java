@@ -14,6 +14,7 @@ import com.scalar.db.analytics.labs.semantic.SemanticCatalogStore;
 import com.scalar.db.analytics.labs.semantic.StoreSettings;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -108,7 +109,6 @@ class ScalarDbAnalyticsCliIntegrationTest {
     catalogName = "catalog_" + UUID.randomUUID().toString().replace("-", "");
     environment = new HashMap<>();
     environment.put("STORE_PASSWORD", STORE.getPassword());
-    environment.put("POSTGRES_PASSWORD", POSTGRES_PASSWORD);
 
     var initialized =
         execute(
@@ -136,41 +136,29 @@ class ScalarDbAnalyticsCliIntegrationTest {
             workspace.toString(),
             "--name",
             "warehouse",
-            "--type",
-            "postgresql",
-            "--host",
-            POSTGRES.getHost(),
-            "--port",
-            Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
-            "--database",
-            POSTGRES.getDatabaseName(),
-            "--user",
-            POSTGRES.getUsername(),
-            "--password-env",
-            "POSTGRES_PASSWORD");
+            "--file",
+            sourceFile(postgresSourceFile(POSTGRES_PASSWORD)).toString());
     assertSuccessful(postgres, "scalardb-analytics/source");
     postgresRegistration = postgres;
 
+    // The JSON, password included, arrives on standard input and is never written to a file.
     var mysql =
         execute(
-            MYSQL_PASSWORD + System.lineSeparator(),
+            """
+            {"connector": "mysql",
+             "options": {"host": "%s", "port": %d, "user": "%s", "password": "%s",
+                         "tinyint1_as_boolean": true}}
+            """
+                .formatted(
+                    MYSQL.getHost(), MYSQL.getMappedPort(MYSQL_PORT), MYSQL_USER, MYSQL_PASSWORD),
             "source",
             "register",
             "--workspace",
             workspace.toString(),
             "--name",
             "crm",
-            "--type",
-            "mysql",
-            "--host",
-            MYSQL.getHost(),
-            "--port",
-            Integer.toString(MYSQL.getMappedPort(MYSQL_PORT)),
-            "--database",
-            MYSQL_DATABASE,
-            "--user",
-            MYSQL_USER,
-            "--password-stdin");
+            "--file",
+            "-");
     assertSuccessful(mysql, "scalardb-analytics/source");
     mysqlRegistration = mysql;
   }
@@ -287,6 +275,58 @@ class ScalarDbAnalyticsCliIntegrationTest {
   }
 
   @Test
+  void reRetrievalObservesATableDroppedAtTheSourceAsNotExisting() throws Exception {
+    var table = "dropped_" + UUID.randomUUID().toString().replace("-", "");
+    sourceStatement("CREATE TABLE " + table + " (id INT PRIMARY KEY)");
+    try {
+      assertSuccessful(
+          execute(
+              "",
+              "metadata",
+              "retrieve",
+              "--workspace",
+              workspace.toString(),
+              "--source",
+              "warehouse"),
+          "scalardb-analytics/table-metadata-retrieval");
+    } finally {
+      sourceStatement("DROP TABLE " + table);
+    }
+
+    var retrieved =
+        execute(
+            "",
+            "metadata",
+            "retrieve",
+            "--workspace",
+            workspace.toString(),
+            "--source",
+            "warehouse");
+
+    assertSuccessful(retrieved, "scalardb-analytics/table-metadata-retrieval");
+    var dropped =
+        OBJECT_MAPPER
+            .readTree(retrieved.standardOutput().strip())
+            .get("tableMetadata")
+            .get("tables")
+            .valueStream()
+            .filter(entry -> entry.get("table").toString().contains(table))
+            .toList();
+    assertThat(dropped).hasSize(1);
+    // The table no longer exists, which is new content for its physical schema.
+    assertThat(dropped.getFirst().get("recorded").asText()).isEqualTo("observation");
+  }
+
+  private static void sourceStatement(String sql) throws SQLException {
+    try (var connection =
+            DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES_PASSWORD);
+        var statement = connection.createStatement()) {
+      statement.execute(sql);
+    }
+  }
+
+  @Test
   void managesWorkspaceSourcesAndPhysicalMetadataWithoutExposingSecrets() throws Exception {
     var configuration = Files.readString(workspace.resolve(Workspace.CONFIG_FILE_NAME));
     assertThat(configuration)
@@ -308,6 +348,10 @@ class ScalarDbAnalyticsCliIntegrationTest {
 
     var shown = execute("", "source", "show", "--workspace", workspace.toString(), "warehouse");
     assertSuccessful(shown, "scalardb-analytics/source");
+    var shownSource = OBJECT_MAPPER.readTree(shown.standardOutput().strip()).get("source");
+    assertThat(shownSource.get("connector").asText()).isEqualTo("postgresql");
+    assertThat(shownSource.get("options").get("user").asText()).isEqualTo(POSTGRES.getUsername());
+    assertThat(shownSource.get("options").has("password")).isFalse();
     assertThat(shown.allOutput())
         .doesNotContain(STORE.getPassword(), POSTGRES_PASSWORD, MYSQL_PASSWORD);
 
@@ -326,6 +370,60 @@ class ScalarDbAnalyticsCliIntegrationTest {
     assertThat(table.get("columns").get(0).has("nullable")).isTrue();
     assertThat(metadata.allOutput())
         .doesNotContain(STORE.getPassword(), POSTGRES_PASSWORD, MYSQL_PASSWORD);
+  }
+
+  @Test
+  void registersFromASourceFileOnStandardInputAndRefusesOptionsTheConnectorDoesNotAccept()
+      throws Exception {
+    var fromStandardInput =
+        execute(
+            postgresSourceFile(POSTGRES_PASSWORD),
+            "source",
+            "register",
+            "--workspace",
+            workspace.toString(),
+            "--name",
+            "piped",
+            "--file",
+            "-");
+    assertSuccessful(fromStandardInput, "scalardb-analytics/source");
+
+    var refusals =
+        Map.of(
+            "{\"connector\": \"missing\", \"options\": {}}",
+            "no connector named missing",
+            postgresSourceFile(POSTGRES_PASSWORD).replace("\"user\"", "\"username\""),
+            "has no option named username",
+            // A secret under a misspelled key is refused without being quoted.
+            postgresSourceFile(POSTGRES_PASSWORD).replace("\"password\"", "\"passwd\""),
+            "has no option named passwd",
+            postgresSourceFile(POSTGRES_PASSWORD).replaceFirst("\"host\": \"[^\"]*\", ", ""),
+            "requires the option host",
+            postgresSourceFile(POSTGRES_PASSWORD).replaceFirst("\"port\": \\d+", "\"port\": \"x\""),
+            "takes an integer",
+            // A fractional number is refused rather than rounded to the integer it is close to.
+            postgresSourceFile(POSTGRES_PASSWORD)
+                .replaceFirst("\"port\": (\\d+)", "\"port\": $1.0000000000001"),
+            "takes an integer");
+    for (var refusal : refusals.entrySet()) {
+      var refused =
+          execute(
+              "",
+              "source",
+              "register",
+              "--workspace",
+              workspace.toString(),
+              "--name",
+              "refused",
+              "--file",
+              sourceFile(refusal.getKey()).toString());
+      assertError(refused, "INVALID_REQUEST");
+      assertThat(refused.allOutput())
+          .contains(refusal.getValue())
+          .doesNotContain(POSTGRES_PASSWORD);
+    }
+    var sources = execute("", "source", "list", "--workspace", workspace.toString());
+    assertThat(sources.standardOutput()).contains("piped").doesNotContain("refused");
   }
 
   @Test
@@ -457,32 +555,40 @@ class ScalarDbAnalyticsCliIntegrationTest {
             standardError.toString(StandardCharsets.UTF_8));
     assertError(canceled, "CANCELED");
 
-    var wrongEnvironment = new HashMap<>(environment);
-    wrongEnvironment.put("BAD_PASSWORD", POSTGRES_PASSWORD + "-wrong");
+    var wrongPassword = POSTGRES_PASSWORD + "-wrong";
     var unreachable =
         execute(
             "",
-            wrongEnvironment,
             "source",
             "register",
             "--workspace",
             workspace.toString(),
             "--name",
             "unreachable",
-            "--type",
-            "postgresql",
-            "--host",
-            POSTGRES.getHost(),
-            "--port",
-            Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
-            "--database",
-            POSTGRES.getDatabaseName(),
-            "--user",
-            POSTGRES.getUsername(),
-            "--password-env",
-            "BAD_PASSWORD");
+            "--file",
+            sourceFile(postgresSourceFile(wrongPassword)).toString());
     assertError(unreachable, "DATA_SOURCE_UNREACHABLE");
-    assertThat(unreachable.allOutput()).doesNotContain(wrongEnvironment.get("BAD_PASSWORD"));
+    assertThat(unreachable.allOutput()).doesNotContain(wrongPassword);
+  }
+
+  private String postgresSourceFile(String password) {
+    return """
+        {"connector": "postgresql",
+         "options": {"host": "%s", "port": %d, "database": "%s", "user": "%s",
+                     "password": "%s"}}
+        """
+        .formatted(
+            POSTGRES.getHost(),
+            POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
+            POSTGRES.getDatabaseName(),
+            POSTGRES.getUsername(),
+            password);
+  }
+
+  private Path sourceFile(String text) throws IOException {
+    var file = Files.createTempFile(temporaryDirectory, "source", ".json");
+    Files.writeString(file, text);
+    return file;
   }
 
   private Result execute(String standardInput, String... arguments) {

@@ -8,6 +8,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.google.rpc.Status;
+import com.scalar.db.analytics.api.model.datasource.provider.rdbms.MySql;
+import com.scalar.db.analytics.api.model.datasource.provider.rdbms.PostgreSql;
+import com.scalar.db.analytics.api.request.RegisterDataSourceRequest;
 import com.scalar.db.analytics.grpc.generated.datasource.v1.DataSourceServiceGrpc;
 import com.scalar.db.analytics.grpc.generated.datasource.v1.ListDataSourcesRequest;
 import com.scalar.db.analytics.grpc.generated.datasource.v1.ListDataSourcesResponse;
@@ -15,6 +18,7 @@ import com.scalar.db.analytics.grpc.generated.datasource.v1.RegisterRequest;
 import com.scalar.db.analytics.grpc.generated.table.v1.ListTablesRequest;
 import com.scalar.db.analytics.grpc.generated.table.v1.ListTablesResponse;
 import com.scalar.db.analytics.grpc.generated.table.v1.TableServiceGrpc;
+import com.scalar.db.analytics.usecase.DataSourceUseCase;
 import io.grpc.health.v1.HealthCheckRequest;
 import io.grpc.health.v1.HealthCheckResponse;
 import io.grpc.health.v1.HealthGrpc;
@@ -24,13 +28,17 @@ import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
-import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.Banner;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
@@ -46,6 +54,7 @@ class PhysicalCatalogTest {
   private static final String MYSQL_DATABASE = "sales";
   private static final String MYSQL_USER = "analyst";
   private static final int MYSQL_PORT = 3306;
+  private static final String CONNECTOR_SECRET = "connector-secret-" + UUID.randomUUID();
 
   @Container
   private static final PostgreSQLContainer<?> STORE = new PostgreSQLContainer<>(POSTGRES_IMAGE);
@@ -106,53 +115,96 @@ class PhysicalCatalogTest {
   }
 
   @Test
-  void registersAndResolvesPostgreSqlAndMySqlSources() {
-    var postgres = catalog.registerDataSource(catalogName, "warehouse", postgresConnection());
-    var mysql = catalog.registerDataSource(catalogName, "crm", mysqlConnection());
+  void registersAndResolvesSourcesByConnectorNameAndOptions() {
+    var registered = catalog.registerDataSource(catalogName, "crm", connectorRegistration());
 
-    assertThat(postgres)
+    assertThat(registered)
         .isEqualTo(
             new DataSourceDescriptor(
                 catalogName,
-                "warehouse",
-                DataSourceDescriptor.Type.POSTGRESQL,
-                POSTGRES_SOURCE.getHost(),
-                POSTGRES_SOURCE.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-                Optional.of(POSTGRES_SOURCE.getDatabaseName()),
-                POSTGRES_SOURCE.getUsername()));
-    assertThat(mysql.type()).isEqualTo(DataSourceDescriptor.Type.MYSQL);
-    assertThat(mysql.database()).contains(MYSQL_DATABASE);
-    assertThat(catalog.findDataSource(catalogName, "warehouse")).contains(postgres);
-    assertThat(catalog.findDataSource(catalogName, "crm")).contains(mysql);
+                "crm",
+                "example",
+                Map.of(
+                    "host",
+                    text("example.com"),
+                    "port",
+                    new DataSourceRegistration.Value.IntegerValue(8443),
+                    "verbose",
+                    new DataSourceRegistration.Value.BooleanValue(true))));
+    assertThat(catalog.findDataSource(catalogName, "crm")).contains(registered);
     assertThat(catalog.findDataSource(catalogName, "missing")).isEmpty();
-    assertThat(catalog.listDataSources(catalogName)).containsExactlyInAnyOrder(postgres, mysql);
-    assertNoSecret(postgres.toString() + mysql.toString());
+    assertThat(catalog.listDataSources(catalogName)).containsExactly(registered);
+    // The stored registration reads back with every value in its form.
+    var resolved = catalog.resolveRegistration(catalogName, "crm").orElseThrow();
+    assertThat(resolved.connector()).isEqualTo("example");
+    assertThat(resolved.plainOptions()).isEqualTo(registered.options());
+    assertThat(resolved.options().get("token"))
+        .isInstanceOf(DataSourceRegistration.Option.Hidden.class);
+    assertThat(resolved.connectorOptions())
+        .containsExactly(
+            Map.entry("host", "example.com"),
+            Map.entry("port", "8443"),
+            Map.entry("verbose", "true"),
+            Map.entry("token", CONNECTOR_SECRET));
+    assertThat(catalog.resolveRegistration(catalogName, "missing")).isEmpty();
+    assertNoSecret(registered.toString() + resolved.toString());
   }
 
   @Test
-  void resolvesConnectionsWithCredentialsForApplicationCode() {
-    catalog.registerDataSource(catalogName, "warehouse", postgresConnection());
-    catalog.registerDataSource(catalogName, "crm", mysqlConnection());
+  void readsSourcesThatReleasedVersionsRegisteredInTheUpstreamCatalog() {
+    registerInUpstreamCatalog("warehouse", "crm");
 
-    var postgres = catalog.resolveConnection(catalogName, "warehouse").orElseThrow();
-    var mysql = catalog.resolveConnection(catalogName, "crm").orElseThrow();
+    assertThat(catalog.listDataSources(catalogName))
+        .containsExactly(
+            new DataSourceDescriptor(
+                catalogName,
+                "crm",
+                "mysql",
+                Map.of(
+                    "host",
+                    text(MYSQL_SOURCE.getHost()),
+                    "port",
+                    new DataSourceRegistration.Value.IntegerValue(
+                        MYSQL_SOURCE.getMappedPort(MYSQL_PORT)),
+                    "user",
+                    text(MYSQL_USER),
+                    "tinyint1_as_boolean",
+                    new DataSourceRegistration.Value.BooleanValue(true))),
+            new DataSourceDescriptor(
+                catalogName,
+                "warehouse",
+                "postgresql",
+                Map.of(
+                    "host",
+                    text(POSTGRES_SOURCE.getHost()),
+                    "port",
+                    new DataSourceRegistration.Value.IntegerValue(
+                        POSTGRES_SOURCE.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
+                    "database",
+                    text(POSTGRES_SOURCE.getDatabaseName()),
+                    "user",
+                    text(POSTGRES_SOURCE.getUsername()))));
+    assertThat(
+            catalog.resolveRegistration(catalogName, "warehouse").orElseThrow().connectorOptions())
+        .containsEntry("password", POSTGRES_SOURCE_PASSWORD);
+    assertThat(catalog.resolveRegistration(catalogName, "crm").orElseThrow().connectorOptions())
+        .containsEntry("password", MYSQL_SOURCE_PASSWORD)
+        .doesNotContainKey("database");
+    // A name taken in the upstream catalog is not registered again.
+    assertThatThrownBy(
+            () -> catalog.registerDataSource(catalogName, "warehouse", connectorRegistration()))
+        .isInstanceOfSatisfying(
+            PhysicalCatalogException.class,
+            e -> assertThat(e.error()).isInstanceOf(PhysicalCatalogError.AlreadyExists.class));
+  }
 
-    assertThat(postgres)
+  @Test
+  void refusesRegistrationIntoAMissingCatalog() {
+    assertThatThrownBy(
+            () -> catalog.registerDataSource("missing_catalog", "crm", connectorRegistration()))
         .isInstanceOfSatisfying(
-            DataSourceConnection.PostgreSql.class,
-            connection -> {
-              assertThat(connection.host()).isEqualTo(POSTGRES_SOURCE.getHost());
-              assertThat(connection.password().reveal()).isEqualTo(POSTGRES_SOURCE_PASSWORD);
-            });
-    assertThat(mysql)
-        .isInstanceOfSatisfying(
-            DataSourceConnection.MySql.class,
-            connection -> {
-              assertThat(connection.database()).contains(MYSQL_DATABASE);
-              assertThat(connection.password().reveal()).isEqualTo(MYSQL_SOURCE_PASSWORD);
-            });
-    assertThat(catalog.resolveConnection(catalogName, "missing")).isEmpty();
-    assertNoSecret(postgres.toString() + mysql.toString());
+            PhysicalCatalogException.class,
+            e -> assertThat(e.error()).isInstanceOf(PhysicalCatalogError.InvalidRequest.class));
   }
 
   @Test
@@ -188,18 +240,19 @@ class PhysicalCatalogTest {
 
   @Test
   void keepsStateInTheStoreAcrossCatalogInstances() {
-    var registered = catalog.registerDataSource(catalogName, "warehouse", postgresConnection());
+    var registered = catalog.registerDataSource(catalogName, "crm", connectorRegistration());
     catalog.close();
 
     catalog = PhysicalCatalog.start(storeSettings());
 
-    assertThat(catalog.findDataSource(catalogName, "warehouse")).contains(registered);
+    assertThat(catalog.findDataSource(catalogName, "crm")).contains(registered);
+    assertThat(catalog.resolveRegistration(catalogName, "crm").orElseThrow().connectorOptions())
+        .containsEntry("token", CONNECTOR_SECRET);
   }
 
   @Test
   void serializedCallsReturnResolvedMetadataWithoutCredentials() throws Exception {
-    catalog.registerDataSource(catalogName, "warehouse", postgresConnection());
-    catalog.registerDataSource(catalogName, "crm", mysqlConnection());
+    registerInUpstreamCatalog("warehouse", "crm");
 
     var dataSources =
         catalog.callSerialized(
@@ -224,39 +277,12 @@ class PhysicalCatalogTest {
   }
 
   @Test
-  void exposesTypedNamespacesTablesAndColumnsWithoutCredentials() {
-    catalog.registerDataSource(catalogName, "warehouse", postgresConnection());
-    catalog.registerDataSource(catalogName, "crm", mysqlConnection());
-
-    assertThat(catalog.listNamespaces(catalogName, "warehouse"))
-        .extracting(PhysicalNamespace::names)
-        .contains(List.of("public"));
-    assertThat(catalog.listNamespaces(catalogName, "crm"))
-        .extracting(PhysicalNamespace::names)
-        .contains(List.of(MYSQL_DATABASE));
-    assertThat(catalog.listTables(catalogName, "warehouse"))
-        .anySatisfy(
-            table -> {
-              assertThat(table.name()).isEqualTo("orders");
-              assertThat(table.namespaceNames()).containsExactly("public");
-              assertThat(table.columns()).extracting(PhysicalTable.Column::name).contains("id");
-            });
-    assertThat(catalog.listTables(catalogName, "crm"))
-        .anySatisfy(
-            table -> {
-              assertThat(table.name()).isEqualTo("customers");
-              assertThat(table.namespaceNames()).containsExactly(MYSQL_DATABASE);
-              assertThat(table.columns()).extracting(PhysicalTable.Column::name).contains("id");
-            });
-  }
-
-  @Test
   void serializedCallsRefuseMethodsThatModifyState() throws Exception {
     var request =
         RegisterRequest.newBuilder()
             .setCatalogName(catalogName)
             .setDataSourceName("warehouse")
-            .setProviderPayloadJson(ProviderPayloads.toPayload(postgresConnection()))
+            .setProviderPayloadJson("{\"type\": \"postgresql\"}")
             .build();
 
     var result =
@@ -269,32 +295,11 @@ class PhysicalCatalogTest {
   }
 
   @Test
-  void reportsUnreachableSourcesWithoutCredentials() {
-    var connection =
-        new DataSourceConnection.PostgreSql(
-            POSTGRES_SOURCE.getHost(),
-            POSTGRES_SOURCE.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-            POSTGRES_SOURCE.getDatabaseName(),
-            POSTGRES_SOURCE.getUsername(),
-            Secret.of(POSTGRES_SOURCE_PASSWORD + "-wrong"));
-
-    assertThatThrownBy(() -> catalog.registerDataSource(catalogName, "warehouse", connection))
-        .isInstanceOfSatisfying(
-            PhysicalCatalogException.class,
-            e -> {
-              assertThat(e.error()).isInstanceOf(PhysicalCatalogError.DataSourceUnreachable.class);
-              assertThat(e.getCause()).isNull();
-              assertNoSecret(stackTrace(e));
-            });
-    assertNoSecret(connection.toString());
-  }
-
-  @Test
   void reportsDuplicateRegistration() {
-    catalog.registerDataSource(catalogName, "warehouse", postgresConnection());
+    catalog.registerDataSource(catalogName, "crm", connectorRegistration());
 
     assertThatThrownBy(
-            () -> catalog.registerDataSource(catalogName, "warehouse", postgresConnection()))
+            () -> catalog.registerDataSource(catalogName, "crm", connectorRegistration()))
         .isInstanceOfSatisfying(
             PhysicalCatalogException.class,
             e -> assertThat(e.error()).isInstanceOf(PhysicalCatalogError.AlreadyExists.class));
@@ -350,22 +355,67 @@ class PhysicalCatalogTest {
         STORE.getJdbcUrl(), Optional.of(STORE.getUsername()), Secret.of(STORE.getPassword()));
   }
 
-  private static DataSourceConnection postgresConnection() {
-    return new DataSourceConnection.PostgreSql(
-        POSTGRES_SOURCE.getHost(),
-        POSTGRES_SOURCE.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-        POSTGRES_SOURCE.getDatabaseName(),
-        POSTGRES_SOURCE.getUsername(),
-        Secret.of(POSTGRES_SOURCE_PASSWORD));
+  /** A registration with an option of every form and a secret one. */
+  private static DataSourceRegistration connectorRegistration() {
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", new DataSourceRegistration.Option.Plain(text("example.com")));
+    options.put(
+        "port",
+        new DataSourceRegistration.Option.Plain(
+            new DataSourceRegistration.Value.IntegerValue(8443)));
+    options.put(
+        "verbose",
+        new DataSourceRegistration.Option.Plain(
+            new DataSourceRegistration.Value.BooleanValue(true)));
+    options.put("token", new DataSourceRegistration.Option.Hidden(Secret.of(CONNECTOR_SECRET)));
+    return new DataSourceRegistration("example", options);
   }
 
-  private static DataSourceConnection mysqlConnection() {
-    return new DataSourceConnection.MySql(
-        MYSQL_SOURCE.getHost(),
-        MYSQL_SOURCE.getMappedPort(MYSQL_PORT),
-        Optional.of(MYSQL_DATABASE),
-        MYSQL_USER,
-        Secret.of(MYSQL_SOURCE_PASSWORD));
+  private static DataSourceRegistration.Value text(String value) {
+    return new DataSourceRegistration.Value.StringValue(value);
+  }
+
+  /**
+   * Registers sources in the upstream catalog the way released versions did, through its use case,
+   * which connects to each source to resolve its schema.
+   */
+  private void registerInUpstreamCatalog(String postgresName, String mysqlName) {
+    try (var context =
+        new SpringApplicationBuilder(EmbeddedCatalogConfiguration.class)
+            .environment(PhysicalCatalog.environment(storeSettings()))
+            .web(WebApplicationType.NONE)
+            .bannerMode(Banner.Mode.OFF)
+            .logStartupInfo(false)
+            .registerShutdownHook(false)
+            .run()) {
+      var useCase = context.getBean(DataSourceUseCase.class);
+      useCase.register(
+          EmbeddedIdentityInterceptor.APPLICATION_USER_ID,
+          new RegisterDataSourceRequest(
+              catalogName,
+              postgresName,
+              PostgreSql.builder()
+                  .host(POSTGRES_SOURCE.getHost())
+                  .port(POSTGRES_SOURCE.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT))
+                  .database(POSTGRES_SOURCE.getDatabaseName())
+                  .username(POSTGRES_SOURCE.getUsername())
+                  .password(POSTGRES_SOURCE_PASSWORD)
+                  .build(),
+              null));
+      useCase.register(
+          EmbeddedIdentityInterceptor.APPLICATION_USER_ID,
+          new RegisterDataSourceRequest(
+              catalogName,
+              mysqlName,
+              MySql.builder()
+                  .host(MYSQL_SOURCE.getHost())
+                  .port(MYSQL_SOURCE.getMappedPort(MYSQL_PORT))
+                  .database(MYSQL_DATABASE)
+                  .username(MYSQL_USER)
+                  .password(MYSQL_SOURCE_PASSWORD)
+                  .build(),
+              null));
+    }
   }
 
   private static byte[] responseBytes(SerializedCallResult result) throws Exception {
@@ -385,7 +435,10 @@ class PhysicalCatalogTest {
   }
 
   private static void assertNoSecret(String text) {
-    assertThat(text).doesNotContain(POSTGRES_SOURCE_PASSWORD).doesNotContain(MYSQL_SOURCE_PASSWORD);
+    assertThat(text)
+        .doesNotContain(POSTGRES_SOURCE_PASSWORD)
+        .doesNotContain(MYSQL_SOURCE_PASSWORD)
+        .doesNotContain(CONNECTOR_SECRET);
   }
 
   private static String stackTrace(Throwable throwable) {

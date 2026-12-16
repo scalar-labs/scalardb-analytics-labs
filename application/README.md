@@ -91,20 +91,34 @@ A withheld read is not made and is listed among the build task's missing inputs:
 | `countStatistics` | `true` | Row count, and each column's null ratio and distinct count, over the sample |
 | `valueSamples` | `false` | Up to five distinct values of each column, over the sample |
 
-Register, inspect, and query sources:
+Register, inspect, and query sources. A source is registered by the name of the Connector that reads
+it and the connection options that Connector accepts, given as a JSON object in a file
+(`--file FILE`) or on standard input (`--file -`). Every option takes its value in the JSON, the
+secret ones included, as a JSON string, integer, or boolean, as the Connector declares. The CLI
+resolves no references to environment variables or files. To keep a secret out of files, build the
+JSON with it on the way to standard input, for example with `jq`, which also escapes values such as
+a PEM private key correctly. Registration refuses an option the Connector does not accept, a
+missing required option, and a value of the wrong type, without quoting the value, then opens the
+source once and is refused if it cannot be read. Secret values never appear in any output.
 
 ```console
-scalardb-analytics source register \
-  --workspace ./analytics-workspace \
-  --name warehouse --type postgresql \
-  --host localhost --port 5432 --database warehouse --user reader \
-  --password-env WAREHOUSE_PASSWORD
+jq -n --arg password "$WAREHOUSE_PASSWORD" \
+  '{connector: "postgresql",
+    options: {host: "localhost", port: 5432, database: "warehouse", user: "reader",
+              password: $password}}' |
+  scalardb-analytics source register --workspace ./analytics-workspace --name warehouse --file -
 
-printf '%s\n' "$CRM_PASSWORD" | scalardb-analytics source register \
-  --workspace ./analytics-workspace \
-  --name crm --type mysql \
-  --host localhost --port 3306 --database crm --user reader \
-  --password-stdin
+jq -n --arg password "$CRM_PASSWORD" \
+  '{connector: "mysql",
+    options: {host: "localhost", port: 3306, user: "reader", password: $password,
+              tinyint1_as_boolean: true}}' |
+  scalardb-analytics source register --workspace ./analytics-workspace --name crm --file -
+
+jq -n --arg secret "$SALESFORCE_CLIENT_SECRET" --arg token "$SALESFORCE_REFRESH_TOKEN" \
+  '{connector: "salesforce",
+    options: {login_url: "https://login.salesforce.com", auth_flow: "refresh_token",
+              client_id: "<consumer key>", client_secret: $secret, refresh_token: $token}}' |
+  scalardb-analytics source register --workspace ./analytics-workspace --name sales --file -
 
 scalardb-analytics source list --workspace ./analytics-workspace
 scalardb-analytics source show --workspace ./analytics-workspace warehouse
@@ -116,8 +130,13 @@ scalardb-analytics query \
   --sql 'SELECT * FROM warehouse.public.orders LIMIT 10'
 ```
 
-Registering a source also retrieves the table metadata of its registered tables through the
-source's connector and passes it to the Semantic Catalog; the `tableMetadata` member of the output
+The options each Connector accepts, and which of them are secret, are in the connectors
+distribution's static information. `source list` and `source show` print the Connector and the
+options that are not secret. `metadata list` reads the namespaces, tables, and columns through the
+Connector, and lists what it could not read under `unreadable`.
+
+Registering a source also retrieves the table metadata of its tables, the ones its Connector lists,
+through the source's connector and passes it to the Semantic Catalog; the `tableMetadata` member of the output
 says what the Semantic Catalog recorded for each table. `metadata retrieve` runs the retrieval again
 for a registered source.
 See [`../docs/application.md`](../docs/application.md#table-metadata-retrieval).

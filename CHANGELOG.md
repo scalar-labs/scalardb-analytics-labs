@@ -7,6 +7,10 @@ uses calendar versioning in the form `YYYY.M.D`, the release date without zero p
 
 ## [Unreleased]
 
+### Added
+
+- `source register --file` registers a data source of any connector by its name and options as JSON.
+
 ### Fixed
 
 - A Semantic Catalog build no longer fails when the language model writes malformed JSON, such as

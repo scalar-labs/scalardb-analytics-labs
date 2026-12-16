@@ -348,6 +348,7 @@ scalardb-analytics semantic document register --workspace <dir> <file>
 | `code` | What to do |
 | --- | --- |
 | `INVALID_REQUEST` | Fix the arguments or the JSON input; the message says what is wrong |
+| `DATA_SOURCE_UNREACHABLE`, `DATA_SOURCE_READ_FAILED` | `metadata list` could not read the source through its connector; tell the operator |
 | `NOT_FOUND` | The Fact, Fact Revision, or task named does not exist at that point; copy URNs from outputs only |
 | `SEMANTIC_CATALOG_REJECTED` | The catalog refused the request, such as an unknown element, a snapshot not written yet, or a task not in a state that allows it; the `message` says why. Read again and retry with current URNs |
 | `SEMANTIC_CATALOG_UNAVAILABLE` | The catalog store cannot be reached; tell the operator |
@@ -357,18 +358,19 @@ scalardb-analytics semantic document register --workspace <dir> <file>
 
 ## Operator-only setup
 
-An operator initializes the workspace and registers sources. Password values come from the named
-environment variable or stdin; never place one in an argument or file.
+An operator initializes the workspace and registers sources. A source is registered from JSON that
+names its connector and connection options, secret ones included. Build it with the secret on the
+way to stdin; never place a secret in an argument or a file.
 
 ```console
 scalardb-analytics workspace init --workspace <dir> --catalog <name> \
   --store-jdbc-url <jdbc-url> --store-user <user> --store-password-env <ENV_NAME>
 
-scalardb-analytics source register --workspace <dir> --name <source> --type postgresql \
-  --host <host> --port <port> --database <database> --user <user> --password-env <ENV_NAME>
-
-printf '%s\n' "$SOURCE_PASSWORD" | scalardb-analytics source register --workspace <dir> \
-  --name <source> --type mysql --host <host> --port <port> --user <user> --password-stdin
+jq -n --arg password "$SOURCE_PASSWORD" \
+  '{connector: "postgresql",
+    options: {host: "<host>", port: 5432, database: "<database>", user: "<user>",
+              password: $password}}' |
+  scalardb-analytics source register --workspace <dir> --name <source> --file -
 ```
 
 The language model that builds the catalog, the languages its readers use, and what reaches the

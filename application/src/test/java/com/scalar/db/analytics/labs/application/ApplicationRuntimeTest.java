@@ -7,7 +7,7 @@ package com.scalar.db.analytics.labs.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import com.scalar.db.analytics.labs.physical.PhysicalCatalogSettings;
 import com.scalar.db.analytics.labs.physical.Secret;
 import com.scalar.db.analytics.labs.query.QueryEngineException;
@@ -18,6 +18,7 @@ import java.io.StringWriter;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -87,8 +88,8 @@ class ApplicationRuntimeTest {
     try (var runtime = ApplicationRuntime.start(storeSettings())) {
       var catalog = runtime.physicalCatalog();
       catalog.createCatalog(catalogName);
-      catalog.registerDataSource(catalogName, "warehouse", postgresConnection(POSTGRES_PASSWORD));
-      catalog.registerDataSource(catalogName, "crm", mysqlConnection());
+      catalog.registerDataSource(catalogName, "warehouse", postgresRegistration(POSTGRES_PASSWORD));
+      catalog.registerDataSource(catalogName, "crm", mysqlRegistration());
     }
 
     // A new process sees the sources through the shared catalog store.
@@ -123,7 +124,7 @@ class ApplicationRuntimeTest {
         if (run == 0) {
           catalog.createCatalog(catalogName);
           catalog.registerDataSource(
-              catalogName, "warehouse", postgresConnection(POSTGRES_PASSWORD));
+              catalogName, "warehouse", postgresRegistration(POSTGRES_PASSWORD));
         }
         // An operation such as table metadata retrieval initializes the library first; the
         // engine's connectors extension then loads into the process that owns it.
@@ -145,7 +146,7 @@ class ApplicationRuntimeTest {
     try (var runtime = ApplicationRuntime.start(storeSettings())) {
       var catalog = runtime.physicalCatalog();
       catalog.createCatalog(catalogName);
-      catalog.registerDataSource(catalogName, "warehouse", postgresConnection(POSTGRES_PASSWORD));
+      catalog.registerDataSource(catalogName, "warehouse", postgresRegistration(POSTGRES_PASSWORD));
     }
     var changedPassword = "changed-" + UUID.randomUUID();
     alterPostgresPassword(changedPassword, POSTGRES_PASSWORD);
@@ -186,22 +187,33 @@ class ApplicationRuntimeTest {
     return "catalog_" + UUID.randomUUID().toString().replace("-", "");
   }
 
-  private static DataSourceConnection postgresConnection(String password) {
-    return new DataSourceConnection.PostgreSql(
-        POSTGRES.getHost(),
-        POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-        POSTGRES.getDatabaseName(),
-        POSTGRES.getUsername(),
-        Secret.of(password));
+  private static DataSourceRegistration postgresRegistration(String password) {
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", text(POSTGRES.getHost()));
+    options.put("port", integer(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)));
+    options.put("database", text(POSTGRES.getDatabaseName()));
+    options.put("user", text(POSTGRES.getUsername()));
+    options.put("password", new DataSourceRegistration.Option.Hidden(Secret.of(password)));
+    return new DataSourceRegistration("postgresql", options);
   }
 
-  private static DataSourceConnection mysqlConnection() {
-    return new DataSourceConnection.MySql(
-        MYSQL.getHost(),
-        MYSQL.getMappedPort(MYSQL_PORT),
-        Optional.of(MYSQL_DATABASE),
-        MYSQL_USER,
-        Secret.of(MYSQL_PASSWORD));
+  private static DataSourceRegistration mysqlRegistration() {
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", text(MYSQL.getHost()));
+    options.put("port", integer(MYSQL.getMappedPort(MYSQL_PORT)));
+    options.put("user", text(MYSQL_USER));
+    options.put("password", new DataSourceRegistration.Option.Hidden(Secret.of(MYSQL_PASSWORD)));
+    return new DataSourceRegistration("mysql", options);
+  }
+
+  private static DataSourceRegistration.Option text(String value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.StringValue(value));
+  }
+
+  private static DataSourceRegistration.Option integer(long value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.IntegerValue(value));
   }
 
   private static List<List<Object>> rows(QueryResult queryResult) throws Exception {

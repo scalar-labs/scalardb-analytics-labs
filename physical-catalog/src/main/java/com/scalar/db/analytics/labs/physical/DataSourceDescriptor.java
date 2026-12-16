@@ -4,25 +4,24 @@
  */
 package com.scalar.db.analytics.labs.physical;
 
-import java.util.Optional;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * A registered logical data source as resolved through the Physical Catalog.
  *
- * <p>The descriptor identifies where the source lives but never carries its credentials.
+ * <p>The descriptor names the source's Connector and its connection options, but never carries a
+ * secret option.
+ *
+ * @param options the connection options whose values are not secret
  */
 public record DataSourceDescriptor(
     String catalogName,
     String name,
-    Type type,
-    String host,
-    int port,
-    Optional<String> database,
-    String username) {
-
-  /** The source database products supported by the MVP. */
-  public enum Type {
-    POSTGRESQL,
-    MYSQL
+    String connector,
+    Map<String, DataSourceRegistration.Value> options) {
+  public DataSourceDescriptor {
+    options = Collections.unmodifiableMap(new LinkedHashMap<>(options));
   }
 }

@@ -573,6 +573,38 @@ public final class SemanticCatalogStore implements AutoCloseable {
   }
 
   /**
+   * The tables of one data source that the domain holds a physical schema for, each as its
+   * namespace and table name, in the order their physical schemas were first registered.
+   *
+   * <p>A retrieval requests them along with the tables the source lists now, so that a table
+   * dropped at the source is observed as not existing rather than left as it was last read.
+   *
+   * @param registration the data source name, as the Physical Catalog registers it
+   * @return the tables, or none when the domain does not exist yet
+   */
+  public List<List<String>> physicalSchemaTables(String domain, String registration) {
+    return store.read(
+        transaction -> {
+          if (!transaction.domainExists(domain)) {
+            return List.<List<String>>of();
+          }
+          var positions =
+              transaction.physicalSchemaResources(domain).stream()
+                  .map(resource -> Urns.position(resource.inputResource()))
+                  .toList();
+          var tables = new ArrayList<List<String>>();
+          for (var positioned : transaction.logRecordsAt(domain, positions)) {
+            if (positioned.record() instanceof LogRecord.InputResource resource
+                && resource.table() != null
+                && resource.table().registration().equals(registration)) {
+              tables.add(List.of(resource.table().namespace(), resource.table().table()));
+            }
+          }
+          return List.copyOf(tables);
+        });
+  }
+
+  /**
    * The content of an Input Observation, as it was recorded.
    *
    * @return the content, or empty when the URN names no Input Observation of the domain

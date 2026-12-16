@@ -104,9 +104,12 @@ Some rules hold across components:
 
 ## Representative flows
 
-**Registering a data source.** A user registers a source and its connection settings through the
-application. Registration is an explicit administrative operation. Starting the application or
-attaching a catalog never creates catalogs or data sources implicitly.
+**Registering a data source.** A user registers a source through the application by the name of
+the Connector that reads it and the connection options that Connector accepts. The application
+builds the registration from the Connector's static information without interpreting the options,
+and keeps the options the Connector marks as secret out of every output. Registration is an
+explicit administrative operation. Starting the application or attaching a catalog never creates
+catalogs or data sources implicitly.
 
 **[Planned]** The Physical Catalog retrieves the table metadata of the registered tables (names,
 columns, source types, Analytics types, and constraints) and persists, with a version, the parts
@@ -168,8 +171,9 @@ through a read-only provider that the application registers into the product ext
 administration and source credentials stay out of SQL. `ApplicationRuntime` composes the two: it
 starts the catalog before the Query Engine and stops it after the engine. It resolves the registered
 data sources of one catalog, attaches each through its Connector, and hands them to the engine, so
-SQL addresses sources only by their registered names. Every source type, today PostgreSQL and MySQL,
-has a Connector in the connectors distribution; see
+SQL addresses sources only by their registered names. A source is registered by its Connector, so any
+Connector in the connectors distribution, such as PostgreSQL, MySQL, or Salesforce, can be registered
+without per-source code in the application; see
 [`query-engine.md`](query-engine.md#source-attachment-and-the-connector-path).
 See [`physical-catalog.md`](physical-catalog.md) for the boundary and its credential handling.
 

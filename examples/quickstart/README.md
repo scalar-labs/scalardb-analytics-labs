@@ -16,6 +16,7 @@ source grants the CLI a read-only account.
 
 - Java 25 or later, selected through `JAVA_HOME` or the `java` command on `PATH`
 - Docker with Docker Compose
+- [jq](https://jqlang.org/), to add each source's password to its JSON when registering it
 - What the repository build needs; see [Build prerequisites](../../DEVELOPMENT.md#build-prerequisites)
 
 Ports `15432`, `25432`, and `13306` must be free on `127.0.0.1`.
@@ -74,27 +75,21 @@ Every later command needs `CATALOG_PASSWORD` in its environment.
 
 ## 4. Register the sources
 
-Pass a source password through an environment variable:
+Each source is registered from a JSON file in `sources/` that names its Connector and connection
+options. The files hold no password: `jq` adds it when the source is registered, and the CLI reads
+the result from standard input, so the password is never written to a file:
 
 ```console
-export WAREHOUSE_PASSWORD=warehouse-reader-password
-"$CLI" source register --workspace ./workspace \
-  --name warehouse --type postgresql \
-  --host 127.0.0.1 --port 25432 --database warehouse \
-  --user reader --password-env WAREHOUSE_PASSWORD
-```
+jq --arg password warehouse-reader-password '.options.password = $password' \
+  sources/warehouse.json |
+  "$CLI" source register --workspace ./workspace --name warehouse --file -
 
-Or through standard input:
-
-```console
-printf '%s\n' crm-reader-password | "$CLI" source register --workspace ./workspace \
-  --name crm --type mysql \
-  --host 127.0.0.1 --port 13306 --database crm \
-  --user reader --password-stdin
+jq --arg password crm-reader-password '.options.password = $password' sources/crm.json |
+  "$CLI" source register --workspace ./workspace --name crm --file -
 ```
 
 The catalog stores the source credentials, so later commands need only `CATALOG_PASSWORD`. Check
-the registrations, which never print passwords:
+the registrations, which print each source's Connector and its options but never a password:
 
 ```console
 "$CLI" source list --workspace ./workspace
