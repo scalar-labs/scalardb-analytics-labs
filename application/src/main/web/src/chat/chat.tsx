@@ -448,17 +448,24 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
   const entries = fold(events);
   const expanded = pinned || focused;
 
-  const togglePinned = () => {
-    setPinned((previous) => {
-      localStorage.setItem(PINNED_KEY, String(!previous));
-      return !previous;
-    });
+  // The width button widens a narrow pane and keeps it wide, and returns a wide one to its normal
+  // width, whether focus or the pin widened it.
+  const toggleWidth = () => {
+    const next = !expanded;
+    localStorage.setItem(PINNED_KEY, String(next));
+    setPinned(next);
+    if (!next) {
+      setFocused(false);
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }
   };
 
   const pane = useRef<HTMLElement>(null);
   useEffect(() => {
     const track = (event: Event) => {
       const target = event.target;
+      // The width button decides the width itself, from the width before it was pressed.
+      if (target instanceof Element && target.closest("[data-pane-width]")) return;
       setFocused(target instanceof Node && (pane.current?.contains(target) ?? false));
     };
     document.addEventListener("pointerdown", track, true);
@@ -488,13 +495,14 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
         <Button
           variant="ghost"
           size="icon"
-          className={cn(!agent && "ml-auto", pinned && "text-foreground")}
-          onClick={togglePinned}
-          aria-pressed={pinned}
-          title={pinned ? t("chat.unpin") : t("chat.pin")}
-          aria-label={pinned ? t("chat.unpin") : t("chat.pin")}
+          className={cn(!agent && "ml-auto", expanded && "text-foreground")}
+          data-pane-width
+          onClick={toggleWidth}
+          aria-pressed={expanded}
+          title={expanded ? t("chat.unpin") : t("chat.pin")}
+          aria-label={expanded ? t("chat.unpin") : t("chat.pin")}
         >
-          {pinned ? <PanelRightClose /> : <PanelRightOpen />}
+          {expanded ? <PanelRightClose /> : <PanelRightOpen />}
         </Button>
         <Button
           variant="ghost"
