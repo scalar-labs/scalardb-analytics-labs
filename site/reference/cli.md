@@ -124,9 +124,11 @@ The agent normally does this. By hand:
 | `correction` | Reject it; `wording` says what is right, and `contextSummary` summarizes what you were shown |
 | `unknown` | You cannot judge it |
 
+An answer to a retirement proposal also needs `"transition": "retire"`.
+
 When two confirmed Facts give different values at one Fact Address, such as two definitions of the
 same measure, `semantic review` lists a conflict. Present it with `--kind conflict` and keep one with
-`semantic select --fact-address <address> --fact <kept> --passed-over <other>`. The build proposes retiring a confirmed Fact when its basis changes, such as a dropped column; review
+`semantic select --fact-address <address> --fact <kept> --passed-over <other> --wording "<why>"`. The build proposes retiring a confirmed Fact when its basis changes, such as a dropped column; review
 lists such proposals, and you present them with `--kind retirement`.
 
 ### Read

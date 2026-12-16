@@ -58,6 +58,7 @@ knowledge, so cost grows with the number of tables.
 | Documents you register with `semantic document register FILE`, such as a Markdown glossary | Always |
 | Row counts, null ratios, and distinct counts over a sample | `modelInput.countStatistics`, on by default |
 | Up to five distinct values per column | `modelInput.valueSamples`, off by default |
+| Corrections and feedback registered in review or by the agent | Always |
 
 Query results are never sent to the model by the CLI; the Query Agent you run sees what it queries.
 
