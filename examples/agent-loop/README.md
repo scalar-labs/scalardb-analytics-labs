@@ -13,17 +13,15 @@ Docker Compose starts every database locally with sample data:
 | `shop` | E-commerce source (PostgreSQL) | `25433` | `public.customers`: 8 customers; `public.orders`: 12 orders with status codes |
 | `pos` | In-store point-of-sale source (MySQL) | `13307` | `pos.members`: 6 members; `pos.store_sales`: 8 sales |
 
-[`docs/glossary.md`](docs/glossary.md) is the sales domain's glossary, in Japanese. It defines EC
+[`docs/glossary.md`](docs/glossary.md) is the sales domain's glossary. It defines EC
 sales, store sales, the order status codes, member ranks, and how online customers and store
 members are matched. The tables do not declare that matching: an online customer and a store
 member are the same person when their email addresses match ignoring letter case.
 
 The question this runbook answers:
 
-> 2026年9月に EC と店舗の両方で購入した顧客の、9月の EC 売上の合計は?
->
-> (What were the September 2026 EC sales of the customers who bought both online and in store
-> that month?)
+> What were the September 2026 EC sales of the customers who bought both online and in store that
+> month?
 
 The answer is 18,000 yen from two customers. Getting it right needs knowledge that no table
 declares:
@@ -88,19 +86,17 @@ scalardb-analytics workspace init \
 
 Every later command needs `CATALOG_PASSWORD` in its environment.
 
-Give the Semantic Catalog its language model and its readers' language. The glossary and the
-sample data are Japanese, so the domain declares Japanese as its primary language:
+Give the Semantic Catalog its language model:
 
 ```console
 jq '.semanticCatalog = {
-      "languageModel": {"adapter": "claude", "model": "claude-sonnet-5-5"},
-      "languages": ["ja"],
-      "primaryLanguage": "ja"
+      "languageModel": {"adapter": "claude", "model": "claude-sonnet-5-5"}
     }' workspace/workspace.json > workspace/workspace.json.new \
   && mv workspace/workspace.json.new workspace/workspace.json
 ```
 
-Set them before the first registration below, which creates the domain. See
+Set it before the first registration below, which creates the domain with English, the default, as
+its language. See
 [`../../application/README.md`](../../application/README.md#standalone-cli) for the other settings.
 
 ## 4. Register the sources and the glossary
@@ -159,7 +155,7 @@ review is done when nothing awaits review and no build task is created or runnin
 Then ask the question:
 
 ```text
-/scalardb-analytics:ask 2026年9月に EC と店舗の両方で購入した顧客の、9月の EC 売上の合計は?
+/scalardb-analytics:ask What were the September 2026 EC sales of the customers who bought both online and in store that month?
 ```
 
 The agent fixes one Catalog Snapshot, reads the knowledge the question needs, composes one
@@ -199,7 +195,7 @@ Then read and query at one Catalog Snapshot:
 
 ```console
 scalardb-analytics semantic read --workspace ./workspace --recursive
-scalardb-analytics semantic elements --workspace ./workspace --snapshot <snapshot> --term EC売上
+scalardb-analytics semantic elements --workspace ./workspace --snapshot <snapshot> --term 'EC sales'
 scalardb-analytics semantic knowledge --workspace ./workspace --snapshot <snapshot> \
   --element <measure-urn>
 scalardb-analytics query --workspace ./workspace --file queries/both-channels-ec-sales.sql

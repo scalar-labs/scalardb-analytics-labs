@@ -5,10 +5,8 @@ cited SQL.
 
 ## The question
 
-> 2026年9月に EC と店舗の両方で購入した顧客の、9月の EC 売上の合計は?
->
-> What were the September 2026 online sales of the customers who bought both online and in store
-> that month?
+> What were the September 2026 EC sales of the customers who bought both online and in store that
+> month?
 
 The answer is **18,000 yen from two customers**. Getting there needs knowledge no table declares:
 
@@ -18,7 +16,7 @@ The answer is **18,000 yen from two customers**. Getting there needs knowledge n
 | Email addresses match without letter case | 6,000: `SATO@example.com` is missed |
 | An online customer and a store member are the same person when their email addresses match | No way to link the two sources |
 
-A Japanese [glossary](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/agent-loop/docs/glossary.md)
+A [glossary](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/agent-loop/docs/glossary.md)
 states this knowledge in prose. The catalog turns it into Facts.
 
 ```mermaid
@@ -55,12 +53,11 @@ scalardb-analytics workspace init --workspace ./workspace --catalog sales \
   --store-user catalog --store-password-env CATALOG_PASSWORD
 ```
 
-Give the catalog a language model, and Japanese as its language:
+Give the catalog a language model:
 
 ```sh
 jq '.semanticCatalog = {
-      "languageModel": {"adapter": "claude", "model": "claude-sonnet-5-5"},
-      "languages": ["ja"]
+      "languageModel": {"adapter": "claude", "model": "claude-sonnet-5-5"}
     }' workspace/workspace.json > workspace/workspace.json.new \
   && mv workspace/workspace.json.new workspace/workspace.json
 ```
@@ -113,7 +110,7 @@ done when nothing awaits review and the build is idle.
 ## 5. Ask
 
 ```text
-/scalardb-analytics:ask 2026年9月に EC と店舗の両方で購入した顧客の、9月の EC 売上の合計は?
+/scalardb-analytics:ask What were the September 2026 EC sales of the customers who bought both online and in store that month?
 ```
 
 The agent reads one Catalog Snapshot, composes one `SELECT`, runs it, and answers with the URNs of

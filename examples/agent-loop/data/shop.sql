@@ -17,14 +17,14 @@ CREATE TABLE orders (
 );
 
 INSERT INTO customers (id, email, name, registered_on) VALUES
-    (1, 'sato@example.com',      '佐藤', '2025-04-01'),
-    (2, 'suzuki@example.com',    '鈴木', '2025-05-12'),
-    (3, 'takahashi@example.com', '高橋', '2025-06-03'),
-    (4, 'tanaka@example.com',    '田中', '2025-07-21'),
-    (5, 'ito@example.com',       '伊藤', '2025-09-09'),
-    (6, 'watanabe@example.com',  '渡辺', '2026-01-15'),
-    (7, 'yamamoto@example.com',  '山本', '2026-03-30'),
-    (8, 'nakamura@example.com',  '中村', '2026-06-18');
+    (1, 'sato@example.com',      'Sato', '2025-04-01'),
+    (2, 'suzuki@example.com',    'Suzuki', '2025-05-12'),
+    (3, 'takahashi@example.com', 'Takahashi', '2025-06-03'),
+    (4, 'tanaka@example.com',    'Tanaka', '2025-07-21'),
+    (5, 'ito@example.com',       'Ito', '2025-09-09'),
+    (6, 'watanabe@example.com',  'Watanabe', '2026-01-15'),
+    (7, 'yamamoto@example.com',  'Yamamoto', '2026-03-30'),
+    (8, 'nakamura@example.com',  'Nakamura', '2026-06-18');
 
 INSERT INTO orders (id, customer_id, ordered_on, status, amount, tax) VALUES
     (1001, 1, '2026-08-28', 'delivered',  4000,  400),
