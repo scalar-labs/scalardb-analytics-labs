@@ -35,6 +35,29 @@ function fontNotices(): Plugin {
   };
 }
 
+// Fontsource's CSS lists a woff fallback after each woff2 file. Every browser the Web UI supports
+// reads woff2, so the fallbacks would only add their weight to the jar: drop them from the CSS and
+// leave the woff files out of the bundle.
+function woff2Only(): Plugin {
+  return {
+    name: "woff2-only",
+    apply: "build",
+    generateBundle(_, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type === "asset" && output.fileName.endsWith(".css")) {
+          output.source = String(output.source).replace(
+            /,\s*url\([^)]*\.woff\)\s*format\(["']?woff["']?\)/g,
+            "",
+          );
+        }
+      }
+      for (const name of Object.keys(bundle)) {
+        if (name.endsWith(".woff")) delete bundle[name];
+      }
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -46,6 +69,7 @@ export default defineConfig({
       },
     }),
     fontNotices(),
+    woff2Only(),
   ],
   resolve: { alias: { "@": path.resolve(import.meta.dirname, "src") } },
   build: {
