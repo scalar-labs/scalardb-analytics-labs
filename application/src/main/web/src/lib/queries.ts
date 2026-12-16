@@ -10,6 +10,7 @@ import {
   type Source,
   type WorkspaceInfo,
 } from "./api";
+import { domainOf, lastSegment } from "./utils";
 
 export function useWorkspace() {
   return useQuery({
@@ -19,8 +20,11 @@ export function useWorkspace() {
   });
 }
 
-/** The whole catalog with unconfirmed knowledge: every table unit below the root. */
-export function useCatalog() {
+/**
+ * The whole catalog with unconfirmed knowledge: every table unit below the root. Disabled, it only
+ * reads what another screen fetched.
+ */
+export function useCatalog(enabled = true) {
   return useQuery({
     queryKey: ["catalog"],
     queryFn: () =>
@@ -30,6 +34,7 @@ export function useCatalog() {
         `/api/semantic/read${query({ recursive: "true", unconfirmed: "true" })}`,
       ),
     refetchInterval: 10_000,
+    enabled,
   });
 }
 
@@ -63,4 +68,19 @@ export function useTasks(enabled = true) {
     refetchInterval: 3_000,
     enabled,
   });
+}
+
+/**
+ * The workspace's domain, from the catalog's URNs once a catalog read or the review has arrived;
+ * until then, the workspace directory's name.
+ */
+export function useDomain(): string | null {
+  const workspace = useWorkspace();
+  const catalog = useCatalog(false);
+  const review = useReview();
+  return (
+    domainOf(catalog.data?.catalogSnapshot) ??
+    domainOf(review.data?.catalogSnapshot) ??
+    (workspace.data ? lastSegment(workspace.data.workspace) : null)
+  );
 }

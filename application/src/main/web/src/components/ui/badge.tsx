@@ -1,31 +1,41 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
+import { Glyph, type KnowledgeState } from "@/components/ui/glyph";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold",
+  "inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2 text-xs leading-5",
   {
     variants: {
       tone: {
-        human: "bg-ok-soft text-ok",
-        machine: "bg-brand-soft text-brand-ink",
-        review: "bg-warn-soft text-warn",
-        bad: "bg-bad-soft text-bad",
-        neutral: "bg-side text-ink-2",
+        machine: "border-accent/40 text-accent",
+        human: "border-person/40 text-person",
+        review: "border-awaiting/40 text-awaiting",
+        conflict: "border-conflict/40 text-conflict",
+        missing: "border-dashed border-line text-muted",
+        danger: "border-danger/40 text-danger",
+        neutral: "border-line text-muted",
       },
-      dot: { true: "before:size-1.5 before:rounded-full before:bg-current before:content-['']" },
     },
-    defaultVariants: { tone: "neutral", dot: true },
+    defaultVariants: { tone: "neutral" },
   },
 );
 
 export type BadgeTone = NonNullable<VariantProps<typeof badgeVariants>["tone"]>;
 
+/** An outlined badge. A knowledge state's badge carries the state's glyph. */
 export function Badge({
   className,
   tone,
-  dot,
+  children,
   ...props
 }: ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
-  return <span className={cn(badgeVariants({ tone, dot }), className)} {...props} />;
+  return (
+    <span className={cn(badgeVariants({ tone }), className)} {...props}>
+      {tone && tone !== "danger" && tone !== "neutral" && (
+        <Glyph state={tone satisfies KnowledgeState} />
+      )}
+      {children}
+    </span>
+  );
 }

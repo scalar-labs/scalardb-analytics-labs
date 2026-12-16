@@ -200,6 +200,7 @@ export type Source = {
   host?: string;
   port?: number;
   database?: string;
+  username?: string;
 };
 
 export type QueryResult = {

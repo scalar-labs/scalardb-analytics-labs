@@ -13,12 +13,12 @@ export function PageHead({
   aside?: ReactNode;
 }) {
   return (
-    <div className="mb-5 flex items-baseline justify-between gap-5">
-      <div>
-        <h1 className="m-0 text-[22px] font-semibold">{title}</h1>
-        <p className="m-0 text-[13px] text-ink-2">{lead}</p>
-      </div>
-      {aside}
+    <div className="mb-5 flex items-baseline gap-3.5">
+      <h1 className="m-0 shrink-0 text-[22px] leading-[1.3] font-semibold tracking-[-0.01em]">
+        {title}
+      </h1>
+      <p className="m-0 min-w-0 text-[13px] text-muted">{lead}</p>
+      {aside && <div className="ml-auto shrink-0">{aside}</div>}
     </div>
   );
 }
@@ -40,8 +40,8 @@ export function Loading() {
 export function Details({ value }: { value: unknown }) {
   return (
     <details className="mt-2 text-xs">
-      <summary className="cursor-pointer text-muted">{t("common.details")}</summary>
-      <pre className="mt-1 max-h-80 overflow-auto rounded-md bg-side p-2 font-mono">
+      <summary className="cursor-pointer text-muted hover:text-ink">{t("common.details")}</summary>
+      <pre className="mt-1.5 max-h-80 overflow-auto rounded-md border border-line-soft bg-shell p-2.5 font-mono text-left whitespace-pre text-muted">
         {JSON.stringify(value, null, 2)}
       </pre>
     </details>

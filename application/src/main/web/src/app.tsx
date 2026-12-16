@@ -1,94 +1,201 @@
-import { Boxes, Database, Hammer, Home, Inbox, type LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import { Chat } from "@/chat/chat";
 import { Failure } from "@/components/page";
-import { t } from "@/lib/i18n";
-import { useBuild, useReview, useWorkspace } from "@/lib/queries";
+import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
+import { type MessageKey, t } from "@/lib/i18n";
+import { useBuild, useDomain, useReview, useTasks, useWorkspace } from "@/lib/queries";
 import { href, useRoute, type View } from "@/lib/route";
-import { cn } from "@/lib/utils";
 import { BuildView } from "@/views/build";
 import { CatalogView } from "@/views/catalog";
 import { distinctItems, HomeView } from "@/views/home";
 import { QueryView } from "@/views/query";
 import { ReviewView } from "@/views/review";
 
-const NAVIGATION: {
-  heading: "nav.check" | "nav.operate";
-  items: { view: View; icon: LucideIcon }[];
-}[] = [
+function NavIcon({ children }: { children: ReactNode }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.3"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      {children}
+    </svg>
+  );
+}
+
+const NAVIGATION: { view: View; icon: ReactNode }[] = [
   {
-    heading: "nav.check",
-    items: [
-      { view: "home", icon: Home },
-      { view: "catalog", icon: Boxes },
-      { view: "review", icon: Inbox },
-    ],
+    view: "home",
+    icon: (
+      <NavIcon>
+        <path d="M2.5 7 8 2.5 13.5 7v6.5h-11z" />
+        <path d="M6.5 13.5V10h3v3.5" />
+      </NavIcon>
+    ),
   },
   {
-    heading: "nav.operate",
-    items: [
-      { view: "build", icon: Hammer },
-      { view: "query", icon: Database },
-    ],
+    view: "catalog",
+    icon: (
+      <NavIcon>
+        <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" />
+        <path d="M2.5 6.5h11M6.5 6.5v7" />
+      </NavIcon>
+    ),
+  },
+  {
+    view: "review",
+    icon: (
+      <NavIcon>
+        <circle cx="8" cy="8" r="5.5" />
+        <path d="M8 5v3.2l2 1.3" />
+      </NavIcon>
+    ),
+  },
+  {
+    view: "build",
+    icon: (
+      <NavIcon>
+        <path d="M3 4h10M3 8h7M3 12h9" />
+      </NavIcon>
+    ),
+  },
+  {
+    view: "query",
+    icon: (
+      <NavIcon>
+        <path d="m4.5 5-2.5 3 2.5 3M11.5 5l2.5 3-2.5 3M9 3.5l-2 9" />
+      </NavIcon>
+    ),
   },
 ];
 
+const LEGEND: { state: KnowledgeState; label: MessageKey }[] = [
+  { state: "machine", label: "state.machine" },
+  { state: "human", label: "state.human" },
+  { state: "review", label: "state.review" },
+  { state: "conflict", label: "state.conflict" },
+  { state: "missing", label: "state.missing" },
+];
+
 function Header() {
-  const workspace = useWorkspace();
+  const domain = useDomain();
   const build = useBuild();
+  const tasks = useTasks();
+  const review = useReview();
+  const running = build.data?.running ?? false;
+  const states = tasks.data?.tasks.map((task) => task.status.state) ?? [];
+  const pending = review.data ? distinctItems(review.data.groups).length : null;
   return (
-    <header className="flex h-14 items-center gap-4 border-b border-line px-5">
-      <div className="flex items-center gap-2.5 whitespace-nowrap">
-        <b className="tracking-wide text-brand">SCALARDB</b>
-        <span className="h-4 w-px bg-line-2" />
-        <span>Analytics</span>
-        <span className="rounded-full bg-labs px-2 py-px text-xs font-bold text-white">Labs</span>
-      </div>
-      <span className="truncate font-mono text-xs text-muted">{workspace.data?.workspace}</span>
+    <header className="col-span-full flex items-center border-b border-line px-5">
       <a
-        href={href("build")}
-        className={cn(
-          "ml-auto flex items-center gap-1.5 text-xs",
-          build.data?.running ? "text-ok" : "text-muted",
-        )}
+        href={href("home")}
+        className="text-[15px] tracking-[-0.01em] whitespace-nowrap text-[#c9ced5] no-underline"
       >
-        <span
-          className={cn(
-            "size-2 rounded-full",
-            build.data?.running ? "animate-pulse bg-ok" : "bg-line-2",
-          )}
-        />
-        {build.data?.running ? t("build.running") : t("build.stopped")}
+        <b className="font-semibold text-ink">ScalarDB</b> Analytics Labs
       </a>
+      <span className="mx-[18px] h-5 w-px bg-line" aria-hidden="true" />
+      <div className="flex min-w-0 items-baseline gap-2">
+        <span className="text-xs text-muted">{t("header.domain")}</span>
+        <span className="truncate text-[15px] font-semibold">{domain}</span>
+      </div>
+      <div className="ml-auto flex items-center gap-[22px] text-[13px]">
+        <a
+          href={href("build")}
+          className="flex items-center gap-2 whitespace-nowrap text-muted no-underline"
+        >
+          <BuildIndicator running={running} />
+          <strong className="font-medium text-ink">
+            {running ? t("build.running") : t("build.stopped")}
+          </strong>
+          {tasks.data && (
+            <>
+              <span>
+                {t("header.succeeded")}{" "}
+                <span className="font-mono text-ink">
+                  {states.filter((state) => state === "succeeded").length}
+                </span>
+              </span>
+              <span>
+                {t("header.failed")}{" "}
+                <span className="font-mono text-danger">
+                  {states.filter((state) => state === "failed").length}
+                </span>
+              </span>
+            </>
+          )}
+        </a>
+        {pending !== null && pending > 0 && (
+          <a
+            href={href("review")}
+            className="flex items-center gap-2 rounded-md border border-awaiting/45 px-2.5 py-[3px] text-awaiting no-underline hover:bg-awaiting/[0.08]"
+          >
+            <Glyph state="review" />
+            {t("state.review")} <span className="font-mono font-medium">{pending}</span>
+          </a>
+        )}
+      </div>
     </header>
   );
 }
 
 function Navigation({ current }: { current: View }) {
   const review = useReview();
+  const build = useBuild();
   const pending = review.data ? distinctItems(review.data.groups).length : 0;
+  const snapshot = review.data?.catalogSnapshot.split(":").at(-1);
   return (
-    <nav className="flex flex-col overflow-auto border-r border-line bg-side px-3 py-4">
-      {NAVIGATION.map((group) => (
-        <div key={group.heading} className="mb-3">
-          <h6 className="m-0 mb-1.5 px-2 text-xs font-semibold text-muted">{t(group.heading)}</h6>
-          {group.items.map(({ view, icon: Icon }) => (
-            <a
-              key={view}
-              href={href(view)}
-              aria-current={current === view ? "page" : undefined}
-              className="flex items-center gap-2 rounded-md border-2 border-transparent px-2.5 py-1.5 text-[15px] hover:bg-[#eef1f5] aria-[current=page]:border-brand aria-[current=page]:bg-brand-soft"
+    <nav className="flex min-h-0 flex-col gap-0.5 overflow-auto border-r border-line px-3 pt-4 pb-1">
+      {NAVIGATION.map(({ view, icon }) => (
+        <a
+          key={view}
+          href={href(view)}
+          aria-current={current === view ? "page" : undefined}
+          className="relative flex h-9 items-center gap-[11px] rounded-md px-2.5 text-muted no-underline hover:bg-white/[0.03] hover:text-ink aria-[current=page]:bg-panel aria-[current=page]:font-medium aria-[current=page]:text-ink aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-r-sm aria-[current=page]:before:bg-accent aria-[current=page]:before:content-['']"
+        >
+          {icon}
+          {t(`nav.${view}`)}
+          {view === "review" && pending > 0 && (
+            <span className="ml-auto font-mono text-xs text-awaiting">{pending}</span>
+          )}
+          {view === "build" && build.data?.running && (
+            <svg
+              width="8"
+              height="8"
+              viewBox="0 0 8 8"
+              role="img"
+              aria-label={t("build.running")}
+              className="ml-auto"
             >
-              <Icon className="size-4 text-ink-2" />
-              {t(`nav.${view}`)}
-              {view === "review" && pending > 0 && (
-                <span className="ml-auto rounded-full bg-[#f0a500] px-2 text-xs font-bold text-white">
-                  {pending}
-                </span>
-              )}
-            </a>
-          ))}
-        </div>
+              <circle cx="4" cy="4" r="3" fill="#5b9be0" />
+            </svg>
+          )}
+        </a>
       ))}
+      <ul
+        aria-label={t("nav.legend")}
+        className="m-0 mt-auto grid list-none gap-1.5 px-2.5 py-3 text-xs text-ink-2"
+      >
+        {LEGEND.map(({ state, label }) => (
+          <li key={state} className="flex items-center gap-[9px]">
+            <span className="flex w-3.5 justify-center">
+              <Glyph state={state} />
+            </span>
+            {t(label)}
+          </li>
+        ))}
+      </ul>
+      {snapshot && (
+        <div className="border-t border-line-soft px-2.5 pt-3.5 pb-1 text-xs leading-[1.7] text-muted">
+          {t("common.snapshot")}
+          <br />
+          <span className="font-mono text-ink-2">snapshot {snapshot}</span>
+        </div>
+      )}
     </nav>
   );
 }
@@ -116,19 +223,17 @@ export function App() {
   const route = useRoute();
   const workspace = useWorkspace();
   return (
-    <div className="flex h-full flex-col">
+    <div className="grid h-full grid-cols-[208px_minmax(0,1fr)_384px] grid-rows-[52px_minmax(0,1fr)]">
       <Header />
-      <div className="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)_420px]">
-        <Navigation current={route.view} />
-        <main className="overflow-auto px-8 pt-6 pb-16">
-          {workspace.error ? (
-            <Failure error={workspace.error} />
-          ) : (
-            <Page view={route.view} params={route.params} />
-          )}
-        </main>
-        <Chat agent={workspace.data?.agent ?? null} />
-      </div>
+      <Navigation current={route.view} />
+      <main className="min-h-0 overflow-auto px-7 pt-[26px] pb-10">
+        {workspace.error ? (
+          <Failure error={workspace.error} />
+        ) : (
+          <Page view={route.view} params={route.params} />
+        )}
+      </main>
+      <Chat agent={workspace.data?.agent ?? null} />
     </div>
   );
 }

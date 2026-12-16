@@ -1,11 +1,12 @@
+import type { ReactNode } from "react";
 import { Failure, Loading, PageHead } from "@/components/page";
 import { Card, CardTitle } from "@/components/ui/card";
-import { Table, Td, Th } from "@/components/ui/table";
-import type { ElementKnowledge, ReviewItem, RootLevel } from "@/lib/api";
+import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
+import type { ElementKnowledge, ReviewItem, RootLevel, TableLevel } from "@/lib/api";
 import { predicateName, suggestionName, t } from "@/lib/i18n";
-import { useCatalog, useReview, useSources } from "@/lib/queries";
+import { useBuild, useCatalog, useDomain, useReview, useSources, useTasks } from "@/lib/queries";
 import { href } from "@/lib/route";
-import { elementLabel, valueText } from "@/lib/utils";
+import { cn, elementLabel } from "@/lib/utils";
 
 export function allElements(root: RootLevel): ElementKnowledge[] {
   const elements = [...root.domainWide];
@@ -25,15 +26,14 @@ export function allElements(root: RootLevel): ElementKnowledge[] {
 export function distinctItems(groups: { items: ReviewItem[] }[]): ReviewItem[] {
   const seen = new Map<string, ReviewItem>();
   for (const group of groups) {
-    for (const item of group.items) seen.set(`${item.target.factAddress} ${item.item}`, item);
+    for (const item of group.items) seen.set(itemKey(item), item);
   }
   return [...seen.values()];
 }
 
-export function itemValue(item: ReviewItem): string {
-  return item.item === "conflict"
-    ? item.eligible.map((fact) => valueText(fact.revision.value)).join(" / ")
-    : valueText(item.fact.revision.value);
+/** A review item's key: an item of the same Fact Address and kind is the same item. */
+export function itemKey(item: ReviewItem): string {
+  return `${item.target.factAddress} ${item.item}`;
 }
 
 export function itemSuggestion(item: ReviewItem): string | undefined {
@@ -42,10 +42,95 @@ export function itemSuggestion(item: ReviewItem): string | undefined {
     : (item.evaluation.record.evaluator.reviewMaterial?.suggestedAnswer ?? undefined);
 }
 
+export function allTables(root: RootLevel): TableLevel[] {
+  return root.dataSources.flatMap((source) =>
+    source.namespaces.flatMap((namespace) => namespace.tables),
+  );
+}
+
+const SOURCE_TYPES: Record<string, string> = { mysql: "MySQL", postgresql: "PostgreSQL" };
+
+/** One of the overview's counts: a label with its glyph, a luminous numeral, and a note. */
+function Count({
+  label,
+  glyph,
+  value,
+  note,
+  awaiting = false,
+}: {
+  label: string;
+  glyph: ReactNode;
+  value: ReactNode;
+  note: ReactNode;
+  awaiting?: boolean;
+}) {
+  return (
+    <div className="border-l border-line px-6 pt-5 pb-[22px] first:border-l-0">
+      <div className="flex items-center gap-2 text-[13px] text-muted">
+        {glyph}
+        {label}
+      </div>
+      <div
+        className={cn(
+          "mt-4 mb-2.5 font-mono text-[54px] leading-none tracking-[-0.03em]",
+          awaiting
+            ? "text-[#f4c27a] [text-shadow:0_0_24px_rgb(226_166_75/0.38),0_0_2px_rgb(244_194_122/0.45)]"
+            : "text-[#f3f6f9] [text-shadow:0_0_24px_rgb(160_195_235/0.28),0_0_2px_rgb(220_232_245/0.35)]",
+        )}
+      >
+        {value}
+      </div>
+      <div className="text-xs leading-[1.6] text-muted">{note}</div>
+    </div>
+  );
+}
+
+function Unit({ children }: { children: ReactNode }) {
+  return (
+    <small className="ml-1 font-sans text-sm tracking-normal text-muted [text-shadow:none]">
+      {children}
+    </small>
+  );
+}
+
+function TableCounts({ table }: { table: TableLevel }) {
+  const counts = table.counts;
+  const total = counts.confirmed + counts.awaitingReview + counts.missingCorePredicates;
+  const width = (n: number) => `${total === 0 ? 0 : (n / total) * 100}%`;
+  const parts: [KnowledgeState, number][] = [
+    ["machine", counts.confirmed],
+    ["review", counts.awaitingReview],
+    ["missing", counts.missingCorePredicates],
+  ];
+  return (
+    <a
+      href={href("catalog", { table: table.canonical })}
+      className="block border-t border-line-soft px-[18px] py-2.5 no-underline first:border-t-0 hover:bg-white/[0.022]"
+    >
+      <div className="font-mono text-[13px]">{table.canonical}</div>
+      <div className="mt-1.5 flex gap-4 text-xs text-muted">
+        {parts.map(([state, n]) => (
+          <span key={state} className="inline-flex items-center gap-[5px]">
+            <Glyph state={state} />
+            <span className="font-mono text-ink">{n}</span>
+          </span>
+        ))}
+      </div>
+      <div className="mt-2 flex h-[3px] gap-px overflow-hidden rounded-sm bg-[#2a3038]" aria-hidden>
+        <i className="block bg-accent" style={{ width: width(counts.confirmed) }} />
+        <i className="block bg-awaiting" style={{ width: width(counts.awaitingReview) }} />
+      </div>
+    </a>
+  );
+}
+
 export function HomeView() {
   const catalog = useCatalog();
   const review = useReview();
   const sources = useSources();
+  const build = useBuild();
+  const tasks = useTasks();
+  const domain = useDomain();
   if (catalog.error) return <Failure error={catalog.error} />;
   if (!catalog.data) return <Loading />;
 
@@ -59,83 +144,143 @@ export function HomeView() {
     }
   }
   const items = review.data ? distinctItems(review.data.groups) : [];
-  const stats = [
-    [byMachine, t("home.byMachine")],
-    [byHuman, t("home.byHuman")],
-    [items.length, t("home.awaiting")],
-    [catalog.data.level.counts.missingCorePredicates, t("home.missing")],
-  ] as const;
+  const states = tasks.data?.tasks.map((task) => task.status.state) ?? [];
+  const running = build.data?.running ?? false;
 
   return (
     <>
-      <PageHead title={t("nav.home")} lead={t("home.lead")} />
-      <Card>
-        <CardTitle>{t("home.overview")}</CardTitle>
-        <div className="grid grid-cols-4">
-          {stats.map(([value, label]) => (
-            <div key={label} className="border-l border-line px-5 py-1 first:border-l-0 first:pl-0">
-              <b className="block text-3xl font-medium tabular-nums">{value}</b>
-              <span className="text-[13px] text-ink-2">{label}</span>
+      <PageHead title={t("nav.home")} lead={t("home.lead", { domain: domain ?? "" })} />
+      <section
+        aria-label={t("home.overview")}
+        className="grid grid-cols-[1fr_1fr_1fr_1.25fr] rounded-md border border-line bg-panel"
+      >
+        <Count
+          label={t("home.confirmed")}
+          glyph={<Glyph state="machine" />}
+          value={byMachine + byHuman}
+          note={t("home.confirmedNote", { machine: byMachine, human: byHuman })}
+        />
+        <Count
+          awaiting
+          label={t("state.review")}
+          glyph={<Glyph state="review" />}
+          value={items.length}
+          note={
+            <a href={href("review")} className="text-awaiting no-underline hover:underline">
+              {t("home.awaitingNote")}
+            </a>
+          }
+        />
+        <Count
+          label={t("state.missing")}
+          glyph={<Glyph state="missing" />}
+          value={catalog.data.level.counts.missingCorePredicates}
+          note={t("home.missingNote")}
+        />
+        <Count
+          label={t("nav.build")}
+          glyph={<BuildIndicator running={running} />}
+          value={
+            <span className="flex items-baseline gap-[18px]">
+              <span>
+                {states.filter((state) => state === "succeeded").length}
+                <Unit>{t("header.succeeded")}</Unit>
+              </span>
+              <span className="text-[26px] text-danger [text-shadow:0_0_18px_rgb(224_123_107/0.3)]">
+                {states.filter((state) => state === "failed").length}
+                <Unit>{t("header.failed")}</Unit>
+              </span>
+            </span>
+          }
+          note={
+            <a href={href("build")} className="text-muted no-underline hover:underline">
+              {running ? t("home.buildRunning") : t("home.buildStopped")}
+            </a>
+          }
+        />
+      </section>
+
+      <div className="mt-4 grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-start gap-4">
+        <Card className="mb-0">
+          <CardTitle aside={`${items.length} ${t("review.items")}`}>
+            <a href={href("review")} className="no-underline hover:text-accent">
+              {t("home.pending")}
+            </a>
+          </CardTitle>
+          {review.error ? (
+            <div className="p-4">
+              <Failure error={review.error} />
             </div>
-          ))}
-        </div>
-      </Card>
-      <Card>
-        <CardTitle aside={`${items.length} ${t("review.items")}`}>
-          <a href={href("review")} className="hover:text-brand">
-            {t("home.pending")}
-          </a>
-        </CardTitle>
-        {review.error ? (
-          <Failure error={review.error} />
-        ) : items.length === 0 ? (
-          <p className="text-ink-2">{t("home.noPending")}</p>
-        ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>{t("catalog.item")}</Th>
-                <Th>{t("review.candidate")}</Th>
-                <Th>{t("review.suggestion")}</Th>
-              </tr>
-            </thead>
-            <tbody>
+          ) : items.length === 0 ? (
+            <p className="m-0 px-[18px] py-4 text-muted">{t("home.noPending")}</p>
+          ) : (
+            <ul className="m-0 list-none p-0">
               {items.map((item) => (
-                <tr key={`${item.target.factAddress} ${item.item}`}>
-                  <Td>
-                    <div className="font-mono text-xs text-ink-2">
-                      {elementLabel(item.target.element)}
+                <li key={itemKey(item)} className="border-t border-line-soft first:border-t-0">
+                  <a
+                    href={href("review", { item: item.target.factAddress })}
+                    className="flex gap-4 px-[18px] py-[11px] no-underline hover:bg-white/[0.022]"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-[9px] font-medium">
+                        <Glyph state={item.item === "conflict" ? "conflict" : "review"} />
+                        {predicateName(item.target.predicate)}
+                      </div>
+                      <div className="mt-0.5 pl-[21px] font-mono text-xs break-words text-muted">
+                        {elementLabel(item.target.element)}
+                      </div>
                     </div>
-                    {predicateName(item.target.predicate)}
-                  </Td>
-                  <Td className="max-w-md">{itemValue(item)}</Td>
-                  <Td>{suggestionName(itemSuggestion(item))}</Td>
-                </tr>
+                    {itemSuggestion(item) && (
+                      <span className="shrink-0 pt-px text-xs whitespace-nowrap text-muted">
+                        {t("review.suggestion")}{" "}
+                        <b className="font-medium text-[#c9ced5]">
+                          {suggestionName(itemSuggestion(item))}
+                        </b>
+                      </span>
+                    )}
+                  </a>
+                </li>
               ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
-      <Card>
-        <CardTitle>{t("home.sources")}</CardTitle>
-        {sources.error ? (
-          <Failure error={sources.error} />
-        ) : (
-          <Table>
-            <tbody>
-              {(sources.data?.sources ?? []).map((source) => (
-                <tr key={source.name}>
-                  <Td className="font-semibold">{source.name}</Td>
-                  <Td>{source.type}</Td>
-                  <Td className="font-mono text-xs text-ink-2">
-                    {[source.host, source.port, source.database].filter(Boolean).join(" · ")}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        )}
-      </Card>
+            </ul>
+          )}
+        </Card>
+        <div className="flex flex-col gap-4">
+          <Card className="mb-0">
+            <CardTitle aside={t("home.tablesAside")}>{t("home.tables")}</CardTitle>
+            {allTables(catalog.data.level).map((table) => (
+              <TableCounts key={table.canonical} table={table} />
+            ))}
+          </Card>
+          <Card className="mb-0">
+            <CardTitle>{t("home.sources")}</CardTitle>
+            {sources.error ? (
+              <div className="p-4">
+                <Failure error={sources.error} />
+              </div>
+            ) : (
+              (sources.data?.sources ?? []).map((source) => (
+                <div
+                  key={source.name}
+                  className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3.5 gap-y-0.5 border-t border-line-soft px-[18px] py-3 first:border-t-0"
+                >
+                  <span className="font-semibold">{source.name}</span>
+                  <span className="text-xs text-muted">
+                    {SOURCE_TYPES[source.type] ?? source.type}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {source.username ? t("home.user", { name: source.username }) : ""}
+                  </span>
+                  <span className="col-span-2 col-start-2 font-mono text-xs break-all text-muted">
+                    {source.host}
+                    {source.port !== undefined && `:${source.port}`}
+                    {source.database && `/${source.database}`}
+                  </span>
+                </div>
+              ))
+            )}
+          </Card>
+        </div>
+      </div>
     </>
   );
 }

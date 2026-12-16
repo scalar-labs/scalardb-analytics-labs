@@ -4,18 +4,21 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md border text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed [&_svg]:size-3.5 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-brand text-white hover:bg-brand-ink",
-        outline: "border border-line-2 bg-white text-ink hover:bg-side",
-        ghost: "text-ink-2 hover:bg-side hover:text-ink",
-        danger: "border border-bad/40 bg-white text-bad hover:bg-bad-soft",
-        ok: "bg-ok text-white hover:bg-ok/90",
+        default:
+          "border-accent bg-accent font-semibold text-[#0d1824] hover:bg-[#6ca8e6] disabled:border-line disabled:bg-transparent disabled:text-faint",
+        outline:
+          "border-line bg-panel text-[#c9ced5] hover:bg-raised hover:text-ink disabled:text-faint",
+        ghost:
+          "border-transparent text-muted hover:bg-white/[0.04] hover:text-ink disabled:text-faint",
+        danger:
+          "border-danger/40 bg-transparent text-danger hover:bg-danger/10 disabled:text-faint",
       },
       size: {
-        default: "h-9 px-4",
+        default: "h-[38px] px-[18px]",
         sm: "h-8 px-3 text-[13px]",
         icon: "size-8",
       },

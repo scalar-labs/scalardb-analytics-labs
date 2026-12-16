@@ -62,3 +62,14 @@ export function elementLabel(urn: string): string {
   const name = shortUrn(urn).replace(/^[a-z-]+:/, "");
   return name.includes(",") ? name.split(",").join("  ⇔  ") : name;
 }
+
+/** The domain a Semantic Catalog URN belongs to, such as `sales`. */
+export function domainOf(urn: string | null | undefined): string | null {
+  const parts = (urn ?? "").split(":");
+  return parts[0] === "urn" && parts.length > 4 ? (parts[3] ?? null) : null;
+}
+
+/** The last segment of a filesystem path. */
+export function lastSegment(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
+}

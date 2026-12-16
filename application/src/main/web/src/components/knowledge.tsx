@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
+import type { KnowledgeState } from "@/components/ui/glyph";
 import type { FactRevision, Knowledge } from "@/lib/api";
 import { checkMethodName, checkResultName, t } from "@/lib/i18n";
 import { cn, valueText } from "@/lib/utils";
 
-type Shown = { tone: BadgeTone; label: string };
+type Shown = { tone: KnowledgeState; label: string };
 
 export function knowledgeState(knowledge: Knowledge): Shown {
   switch (knowledge.status) {
@@ -15,9 +16,9 @@ export function knowledgeState(knowledge: Knowledge): Shown {
     case "awaiting-judgement":
       return { tone: "review", label: t("state.review") };
     case "conflict":
-      return { tone: "bad", label: t("state.conflict") };
+      return { tone: "conflict", label: t("state.conflict") };
     case "missing-knowledge":
-      return { tone: "neutral", label: t("state.missing") };
+      return { tone: "missing", label: t("state.missing") };
     default: {
       const unreachable: never = knowledge;
       return unreachable;
@@ -51,7 +52,7 @@ export function KnowledgeValue({ knowledge }: { knowledge: Knowledge }) {
       return <Value value={knowledge.fact.revision.value} />;
     case "conflict":
       return (
-        <ul className="list-disc pl-4">
+        <ul className="dash-list">
           {knowledge.eligible.map((fact) => (
             <li key={fact.revision.urn}>
               <Value value={fact.revision.value} />
@@ -66,7 +67,7 @@ export function KnowledgeValue({ knowledge }: { knowledge: Knowledge }) {
         </span>
       );
     case "missing-knowledge":
-      return <span className="text-muted">—</span>;
+      return <span className="text-faint">—</span>;
     default: {
       const unreachable: never = knowledge;
       return unreachable;
@@ -77,34 +78,36 @@ export function KnowledgeValue({ knowledge }: { knowledge: Knowledge }) {
 /** The checks a Fact Revision records, and which commit confirmed it. */
 export function Evidence({ revision }: { revision: FactRevision }) {
   return (
-    <div className="mt-2 rounded-md bg-side px-3 py-2 text-[13px]">
+    <div className="mt-2 rounded-md border border-line-soft bg-shell px-3.5 py-2.5 text-[13px] leading-[1.7]">
       {revision.checks.length === 0 ? (
         <div className="text-muted">{t("catalog.noEvidence")}</div>
       ) : (
-        <ul className="space-y-0.5">
+        <ul className="space-y-1">
           {revision.checks.map((check, index) => (
             <li
               // Checks have no identity of their own; their order is fixed.
               // biome-ignore lint/suspicious/noArrayIndexKey: see above
               key={index}
-              className="grid grid-cols-[8.5rem_5.5rem_1fr] gap-2"
+              className="grid grid-cols-[8.5rem_5.5rem_1fr] gap-3"
             >
-              <span className="text-ink-2">{checkMethodName(check.method)}</span>
+              <span className="text-muted">{checkMethodName(check.method)}</span>
               <span
                 className={cn(
-                  check.result === "SUPPORTED" && "text-ok",
-                  check.result === "REFUTED" && "text-bad",
+                  check.result === "SUPPORTED" && "text-person",
+                  check.result === "REFUTED" && "text-danger",
                   check.result === "UNDECIDABLE" && "text-muted",
                 )}
               >
                 {checkResultName(check.result)}
               </span>
-              <span className="break-words">{check.finding ?? valueText(check.items)}</span>
+              <span className="break-words text-prose">
+                {check.finding ?? valueText(check.items)}
+              </span>
             </li>
           ))}
         </ul>
       )}
-      <div className="mt-1 font-mono text-[11px] text-muted">{revision.urn}</div>
+      <div className="mt-1.5 font-mono text-xs break-all text-faint">{revision.urn}</div>
     </div>
   );
 }

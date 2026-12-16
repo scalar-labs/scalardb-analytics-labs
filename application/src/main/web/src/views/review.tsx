@@ -1,17 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, CircleHelp, PencilLine, X } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Value } from "@/components/knowledge";
+import { Inline } from "@/components/markdown";
 import { Details, Failure, Loading, PageHead } from "@/components/page";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/textarea";
-import { api, type Review, type ReviewItem } from "@/lib/api";
-import { predicateName, suggestionName, t } from "@/lib/i18n";
+import { Glyph } from "@/components/ui/glyph";
+import { Textarea } from "@/components/ui/textarea";
+import { api, type ReviewItem } from "@/lib/api";
+import { type MessageKey, predicateName, suggestionName, t } from "@/lib/i18n";
 import { useReview } from "@/lib/queries";
 import { href } from "@/lib/route";
 import { cn, elementLabel, shortUrn, valueText } from "@/lib/utils";
+import { distinctItems, itemKey } from "@/views/home";
 
 const PRESENTATION_KIND = {
   candidate: "confirmation",
@@ -96,57 +98,97 @@ function useChoice(item: ReviewItem, given: number | undefined) {
   });
 }
 
+const CHOICES: { type: AnswerType; label: MessageKey; icon: ReactNode }[] = [
+  {
+    type: "consent",
+    label: "review.consent",
+    icon: <Glyph state="human" className="text-current" />,
+  },
+  {
+    type: "rejection",
+    label: "review.reject",
+    icon: (
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+        <path d="m3 3 6 6M9 3 3 9" stroke="currentColor" strokeWidth="1.5" />
+      </svg>
+    ),
+  },
+  {
+    type: "correction",
+    label: "review.correct",
+    icon: (
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+        <path
+          d="M2 10h2.2L10 4.2 7.8 2 2 7.8z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+      </svg>
+    ),
+  },
+  {
+    type: "unknown",
+    label: "review.unknown",
+    icon: <Glyph state="missing" className="text-current" />,
+  },
+];
+
+/** The decision area at the foot of a proposal. */
+function Decide({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-[26px] mt-1 border-t border-line bg-well px-[26px] pt-[18px] pb-[22px]">
+      <h3 className="m-0 mb-3 text-[13px] font-semibold text-ink">{t("review.decide")}</h3>
+      {children}
+    </div>
+  );
+}
+
 function AnswerActions({ item, given }: { item: ReviewItem; given: number | undefined }) {
+  const [choice, setChoice] = useState<AnswerType | null>(null);
   const [wording, setWording] = useState("");
   const answer = useAnswer(item, given);
-  const submit = (type: AnswerType) => answer.mutate({ type, wording: wording.trim() });
+  const needsWording = choice === "correction" && !wording.trim();
   return (
-    <div className="mt-4 border-t border-dashed border-line pt-3">
-      <Input
-        value={wording}
-        onChange={(event) => setWording(event.target.value)}
-        placeholder={t("review.wording")}
-      />
-      <div className="mt-2 flex flex-wrap gap-2">
+    <Decide>
+      <fieldset
+        aria-label={t("review.decide")}
+        className="m-0 inline-flex overflow-hidden rounded-md border border-line p-0"
+      >
+        {CHOICES.map(({ type, label, icon }) => (
+          <button
+            key={type}
+            type="button"
+            aria-pressed={choice === type}
+            onClick={() => setChoice(type)}
+            className="inline-flex cursor-pointer items-center gap-2 border-l border-line bg-panel px-[18px] py-2 text-sm text-[#c9ced5] first:border-l-0 hover:bg-raised hover:text-ink focus-visible:-outline-offset-2 aria-pressed:bg-[#26303c] aria-pressed:text-white aria-pressed:shadow-[inset_0_-2px_0_var(--color-accent)]"
+          >
+            {icon}
+            {type === "consent" && item.item === "retirement" ? t("review.retire") : t(label)}
+          </button>
+        ))}
+      </fieldset>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+        <Textarea
+          rows={2}
+          className="min-h-16"
+          value={wording}
+          onChange={(event) => setWording(event.target.value)}
+          aria-label={t("review.wording")}
+          placeholder={
+            choice === "correction" ? t("review.wordingRequired") : t("review.wordingOptional")
+          }
+        />
         <Button
-          variant="ok"
-          size="sm"
-          disabled={answer.isPending}
-          onClick={() => submit("consent")}
+          disabled={choice === null || needsWording || answer.isPending}
+          onClick={() => choice && answer.mutate({ type: choice, wording: wording.trim() })}
         >
-          <Check />
-          {item.item === "retirement" ? t("review.retire") : t("review.consent")}
-        </Button>
-        <Button
-          variant="danger"
-          size="sm"
-          disabled={answer.isPending}
-          onClick={() => submit("rejection")}
-        >
-          <X />
-          {t("review.reject")}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={answer.isPending}
-          onClick={() => submit("correction")}
-        >
-          <PencilLine />
-          {t("review.correct")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={answer.isPending}
-          onClick={() => submit("unknown")}
-        >
-          <CircleHelp />
-          {t("review.unknown")}
+          {t("review.record")}
         </Button>
       </div>
+      <p className="m-0 mt-2 text-xs text-muted">{t("review.recordHint")}</p>
       {answer.error && <Failure error={answer.error} />}
-    </div>
+    </Decide>
   );
 }
 
@@ -160,38 +202,100 @@ function ConflictActions({
   const [wording, setWording] = useState("");
   const choice = useChoice(item, given);
   return (
-    <div className="mt-4 space-y-2 border-t border-dashed border-line pt-3">
-      <Input
+    <Decide>
+      <p className="m-0 mb-2.5 text-[13px] text-muted">{t("review.chooseLead")}</p>
+      <div className="space-y-2">
+        {item.eligible.map((fact) => (
+          <div
+            key={fact.revision.urn}
+            className="flex items-start gap-3 rounded-md border border-line bg-shell px-4 py-3"
+          >
+            <Value value={fact.revision.value} className="prose-jp flex-1 text-ink" />
+            <Button
+              size="sm"
+              disabled={choice.isPending}
+              onClick={() => choice.mutate({ chosen: fact.revision.fact, wording: wording.trim() })}
+            >
+              {t("review.choose")}
+            </Button>
+          </div>
+        ))}
+      </div>
+      <Textarea
+        rows={2}
+        className="mt-3 min-h-16"
         value={wording}
         onChange={(event) => setWording(event.target.value)}
-        placeholder={t("review.wording")}
+        aria-label={t("review.wording")}
+        placeholder={t("review.wordingOptional")}
       />
-      {item.eligible.map((fact) => (
-        <div
-          key={fact.revision.urn}
-          className="flex items-start gap-3 rounded-md border border-line p-3"
-        >
-          <Value value={fact.revision.value} className="flex-1" />
-          <Button
-            size="sm"
-            disabled={choice.isPending}
-            onClick={() => choice.mutate({ chosen: fact.revision.fact, wording: wording.trim() })}
-          >
-            {t("review.choose")}
-          </Button>
-        </div>
-      ))}
       {choice.error && <Failure error={choice.error} />}
+    </Decide>
+  );
+}
+
+function Section({
+  title,
+  children,
+  className,
+}: {
+  title?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("border-t border-line-soft py-[18px] first:border-t-0", className)}>
+      {title && (
+        <h3 className="m-0 mb-2 flex items-center gap-2 text-[13px] font-semibold text-muted">
+          {title}
+        </h3>
+      )}
+      {children}
     </div>
   );
 }
 
+function Lines({ lines }: { lines: string[] }) {
+  return (
+    <ul className="dash-list m-0 list-none p-0 text-[15px] leading-[1.9] text-prose">
+      {lines.map((line) => (
+        <li key={line}>
+          <Inline text={line} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function EvidenceMark({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-grid size-4 place-items-center rounded-[3px] border border-current font-mono text-[13px] leading-none">
+      {children}
+    </span>
+  );
+}
+
+/** A proposal's target, in a few words for the queue. */
+function shortTarget(element: string): string {
+  const name = shortUrn(element).replace(/^[a-z-]+:/, "");
+  return name.includes(",")
+    ? name
+        .split(",")
+        .map((end) => end.split(".").slice(-2).join("."))
+        .join(" ⇔ ")
+    : name;
+}
+
 function Proposal({
   item,
+  index,
+  total,
   given,
   highlighted,
 }: {
   item: ReviewItem;
+  index: number;
+  total: number;
   given: number | undefined;
   highlighted: boolean;
 }) {
@@ -202,97 +306,143 @@ function Proposal({
   const reason = item.item === "conflict" ? undefined : item.evaluation.record.reason;
   return (
     <article
+      id={`proposal-${index}`}
       className={cn(
-        "mb-4 rounded-lg border border-line bg-white px-5 py-4",
-        highlighted && "border-brand ring-2 ring-brand-soft",
+        "mb-7 scroll-mt-2 overflow-hidden rounded-md border border-line bg-panel",
+        highlighted && "border-accent shadow-[0_0_0_1px_var(--color-accent)]",
       )}
     >
-      <div className="flex items-center gap-2 text-xs text-muted">
-        <span>{predicateName(item.target.predicate)}</span>·
-        <span className="font-mono">{elementLabel(item.target.element)}</span>
-        <Badge tone={item.item === "conflict" ? "bad" : "review"} className="ml-auto">
-          {item.item === "conflict" ? t("state.conflict") : t("state.review")}
-        </Badge>
-      </div>
-      <h3 className="mt-1 mb-2 text-[17px] font-semibold">
-        {material?.question ??
-          `${predicateName(item.target.predicate)}: ${shortUrn(item.target.element)}`}
-      </h3>
-      {item.target.scopeDescription && (
-        <p className="text-[13px] text-ink-2">{item.target.scopeDescription}</p>
-      )}
-      {item.item !== "conflict" && (
-        <div className="mb-3 text-sm">
-          <b className="mr-2 font-semibold text-ink-2">{t("review.candidate")}</b>
-          <Value value={item.fact.revision.value} />
+      <div className="border-b border-line bg-tint px-[26px] pt-[18px] pb-5">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted">
+          <span className="font-mono">
+            {index + 1} / {total}
+          </span>
+          {item.item === "conflict" ? (
+            <Badge tone="conflict">{t("state.conflict")}</Badge>
+          ) : (
+            <Badge tone="review">{t("state.review")}</Badge>
+          )}
+          <Badge>{predicateName(item.target.predicate)}</Badge>
+          <span className="font-mono break-all text-ink-2">
+            {elementLabel(item.target.element)}
+          </span>
         </div>
-      )}
-      {reason && (
-        <div className="rounded-md bg-side px-4 py-2.5 text-sm text-ink-2">
-          {t("review.whyNot")}: {reason}
-        </div>
-      )}
-      {material && (
-        <>
-          {material.uncertain && <p className="mt-2 text-sm text-ink-2">{material.uncertain}</p>}
-          <div className="mt-3 grid grid-cols-2 gap-4">
-            <div>
-              <h4 className="m-0 mb-1 text-[13px] font-semibold text-ok">{t("review.for")}</h4>
-              <ul className="list-disc pl-5 text-sm">
-                {(material.evidenceFor ?? []).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4 className="m-0 mb-1 text-[13px] font-semibold text-bad">{t("review.against")}</h4>
-              <ul className="list-disc pl-5 text-sm">
-                {(material.evidenceAgainst ?? []).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-          </div>
-          <div className="mt-3 border-l-3 border-brand pl-3 text-sm">
-            {t("review.suggestion")}: <b>{suggestionName(material.suggestedAnswer)}</b>
-            {(material.suggestionReasons ?? []).length > 0 && (
-              <> — {(material.suggestionReasons ?? []).join(" ")}</>
-            )}
-          </div>
-        </>
-      )}
-      {item.item === "candidate" && item.premiseItems.length > 0 && (
-        <p className="mt-2 text-xs text-muted">
-          {t("review.premises", { n: item.premiseItems.length })}
+        <p className="m-0 mt-3 max-w-[44em] text-base leading-[1.85] font-medium text-bright">
+          {material?.question ? (
+            <Inline text={material.question} />
+          ) : (
+            `${predicateName(item.target.predicate)}: ${shortUrn(item.target.element)}`
+          )}
         </p>
-      )}
-      {item.item === "conflict" ? (
-        <ConflictActions item={item} given={given} />
-      ) : (
-        <AnswerActions item={item} given={given} />
-      )}
-      <Details value={item} />
+        {item.target.scopeDescription && (
+          <p className="m-0 mt-1 text-[13px] text-muted">{item.target.scopeDescription}</p>
+        )}
+      </div>
+      <div className="px-[26px] pt-1.5">
+        {item.item !== "conflict" && (
+          <Section title={t("review.proposed")}>
+            <div className="max-w-[44em] rounded-md border border-line bg-shell px-4 py-3 text-[15px] leading-[1.9]">
+              <Value value={item.fact.revision.value} />
+            </div>
+          </Section>
+        )}
+        {reason && (
+          <Section title={t("review.whyNot")}>
+            <p className="prose-jp m-0">
+              <Inline text={reason} />
+            </p>
+          </Section>
+        )}
+        {material?.uncertain && (
+          <Section
+            title={
+              <>
+                <Glyph state="review" />
+                {t("review.uncertain")}
+              </>
+            }
+          >
+            <p className="prose-jp m-0 border-l-2 border-awaiting pl-4">
+              <Inline text={material.uncertain} />
+            </p>
+          </Section>
+        )}
+        {material && (
+          <Section className="grid grid-cols-2">
+            <div className="pr-[22px]">
+              <h3 className="m-0 mb-2 flex items-center gap-2 text-[13px] font-semibold text-[#9ec3ea]">
+                <EvidenceMark>+</EvidenceMark>
+                {t("review.for")}
+              </h3>
+              <Lines lines={material.evidenceFor ?? []} />
+            </div>
+            <div className="border-l border-line pl-[22px]">
+              <h3 className="m-0 mb-2 flex items-center gap-2 text-[13px] font-semibold text-[#d9a3a0]">
+                <EvidenceMark>−</EvidenceMark>
+                {t("review.against")}
+              </h3>
+              <Lines lines={material.evidenceAgainst ?? []} />
+            </div>
+          </Section>
+        )}
+        {material?.suggestedAnswer && (
+          <Section className="grid grid-cols-[150px_minmax(0,1fr)] gap-[18px]">
+            <div className="text-[13px] text-muted">
+              {t("review.suggestion")}
+              <strong className="mt-0.5 block text-[17px] font-semibold text-accent">
+                {suggestionName(material.suggestedAnswer)}
+              </strong>
+              <span className="mt-1.5 block text-xs leading-[1.6]">
+                {t("review.suggestionNote")}
+              </span>
+            </div>
+            <Lines lines={material.suggestionReasons ?? []} />
+          </Section>
+        )}
+        {item.item === "candidate" && item.premiseItems.length > 0 && (
+          <p className="m-0 mb-4 text-xs text-muted">
+            {t("review.premises", { n: item.premiseItems.length })}
+          </p>
+        )}
+        {item.item === "conflict" ? (
+          <ConflictActions item={item} given={given} />
+        ) : (
+          <AnswerActions item={item} given={given} />
+        )}
+        <div className="pb-3">
+          <Details value={item} />
+        </div>
+      </div>
     </article>
   );
 }
 
-/**
- * The groups with each item once: an item about a correspondence comes under both of its tables,
- * and is shown under the first.
- */
-function distinctGroups(groups: Review["groups"]): Review["groups"] {
-  const seen = new Set<string>();
-  return groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => {
-        const key = `${item.target.factAddress} ${item.item}`;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      }),
-    }))
-    .filter((group) => group.items.length > 0);
+/** The index of the proposal at the top of the scrolling main area. */
+function useCurrent(count: number): [number, (index: number, animate?: boolean) => void] {
+  const [current, setCurrent] = useState(0);
+  useEffect(() => {
+    const main = document.querySelector("main");
+    if (!main) return;
+    const changed = () => {
+      const top = main.getBoundingClientRect().top + 120;
+      let found = 0;
+      for (let index = 0; index < count; index++) {
+        const element = document.getElementById(`proposal-${index}`);
+        if (element && element.getBoundingClientRect().top <= top) found = index;
+      }
+      setCurrent(found);
+    };
+    main.addEventListener("scroll", changed, { passive: true });
+    return () => main.removeEventListener("scroll", changed);
+  }, [count]);
+  const open = useCallback((index: number, animate = true) => {
+    setCurrent(index);
+    const smooth = animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document
+      .getElementById(`proposal-${index}`)
+      ?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+  }, []);
+  return [current, open];
 }
 
 export function ReviewView({ params }: { params: Record<string, string> }) {
@@ -300,11 +450,25 @@ export function ReviewView({ params }: { params: Record<string, string> }) {
   const given = params.presentation ? Number(params.presentation) : undefined;
   // Fact URNs hold commas but never spaces.
   const presented = new Set((params.facts ?? "").split(/\s+/).filter(Boolean));
+  const items = review.data ? distinctItems(review.data.groups) : [];
+  const [current, open] = useCurrent(items.length);
+  const focus = items.findIndex(
+    (item) =>
+      item.target.factAddress === params.item || factsOf(item).some((fact) => presented.has(fact)),
+  );
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    const key = `${params.item ?? ""} ${params.facts ?? ""}`;
+    if (focus < 0 || opened.current === key) return;
+    opened.current = key;
+    open(focus, false);
+  }, [focus, open, params.item, params.facts]);
+
   return (
     <>
       <PageHead title={t("nav.review")} lead={t("review.lead")} />
       {given !== undefined && (
-        <Alert>
+        <Alert className="mb-4">
           {t("review.presented", { n: given })}{" "}
           <a className="underline" href={href("review")}>
             {t("review.withoutPresentation")}
@@ -314,25 +478,52 @@ export function ReviewView({ params }: { params: Record<string, string> }) {
       {review.error && <Failure error={review.error} />}
       {!review.data ? (
         <Loading />
-      ) : review.data.groups.length === 0 ? (
-        <p className="text-ink-2">{t("review.none")}</p>
+      ) : items.length === 0 ? (
+        <p className="text-muted">{t("review.none")}</p>
       ) : (
-        distinctGroups(review.data.groups).map((group) => (
-          <section key={group.table ?? "domain"}>
-            <div className="mt-5 mb-2.5 text-sm font-semibold text-ink-2">
-              {group.table ? shortUrn(group.table) : t("review.domainWide")}（{group.items.length}{" "}
-              {t("review.items")}）
+        <div className="grid grid-cols-[232px_minmax(0,1fr)] items-start gap-6">
+          <nav
+            aria-label={t("nav.review")}
+            className="sticky top-0 rounded-md border border-line bg-panel"
+          >
+            <ol className="m-0 list-none p-1.5">
+              {items.map((item, index) => (
+                <li key={itemKey(item)}>
+                  <button
+                    type="button"
+                    aria-current={current === index ? "true" : undefined}
+                    onClick={() => open(index)}
+                    className="relative block w-full cursor-pointer rounded-[5px] py-[9px] pr-2.5 pl-3 text-left text-muted hover:bg-white/[0.025] hover:text-ink aria-[current=true]:bg-raised aria-[current=true]:text-ink aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-2.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-sm aria-[current=true]:before:bg-accent aria-[current=true]:before:content-['']"
+                  >
+                    <span className="flex items-center gap-2 text-[13px] font-medium">
+                      <span className="w-3.5 font-mono text-xs text-muted">{index + 1}</span>
+                      <Glyph state={item.item === "conflict" ? "conflict" : "review"} />
+                      {predicateName(item.target.predicate)}
+                    </span>
+                    <span className="mt-[3px] block truncate pl-[22px] font-mono text-xs text-[#7a828c]">
+                      {shortTarget(item.target.element)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <div className="border-t border-line px-4 pt-2.5 pb-3 text-xs text-muted">
+              {t("review.waiting", { n: items.length })}
             </div>
-            {group.items.map((item) => (
+          </nav>
+          <div className="min-w-0">
+            {items.map((item, index) => (
               <Proposal
-                key={`${item.target.factAddress} ${item.item}`}
+                key={itemKey(item)}
                 item={item}
+                index={index}
+                total={items.length}
                 given={given}
                 highlighted={factsOf(item).some((fact) => presented.has(fact))}
               />
             ))}
-          </section>
-        ))
+          </div>
+        </div>
       )}
     </>
   );

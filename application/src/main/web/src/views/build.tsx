@@ -1,20 +1,67 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play, RotateCcw, Square } from "lucide-react";
 import { Details, Failure, Loading, PageHead } from "@/components/page";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardBody, CardTitle } from "@/components/ui/card";
+import { BuildIndicator } from "@/components/ui/glyph";
 import { Table, Td, Th } from "@/components/ui/table";
 import { api, type BuildTask } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useBuild, useTasks } from "@/lib/queries";
+import { cn } from "@/lib/utils";
 
-const STATE_TONE: Record<BuildTask["status"]["state"], BadgeTone> = {
-  created: "neutral",
-  running: "machine",
-  succeeded: "human",
-  failed: "bad",
-};
+type TaskState = BuildTask["status"]["state"];
+
+const TASK_STATES: readonly TaskState[] = ["created", "running", "succeeded", "failed"];
+
+/** A task's state as a word with its own mark: only a failure takes colour. */
+function TaskStatus({ state }: { state: TaskState }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 text-xs whitespace-nowrap",
+        state === "failed" ? "text-danger" : state === "running" ? "text-accent" : "text-muted",
+      )}
+    >
+      <TaskMark state={state} />
+      {t(`task.${state}`)}
+    </span>
+  );
+}
+
+function TaskMark({ state }: { state: TaskState }) {
+  switch (state) {
+    case "created":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+          <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        </svg>
+      );
+    case "running":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+          <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+          <path d="M6 1.5a4.5 4.5 0 0 1 4.5 4.5H6z" fill="currentColor" />
+        </svg>
+      );
+    case "succeeded":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+          <path d="m2.5 6.2 2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
+    case "failed":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" className="shrink-0">
+          <path d="m3 3 6 6M9 3 3 9" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      );
+    default: {
+      const unreachable: never = state;
+      return unreachable;
+    }
+  }
+}
 
 function workLabel(work: BuildTask["work"]): string {
   return work.generator ?? work.kind;
@@ -56,7 +103,7 @@ export function BuildView() {
     .map((line) => line.output)
     .filter((output) => output.schema === "scalardb-analytics/error");
   const list = [...(tasks.data?.tasks ?? [])].reverse();
-  const counts = list.reduce<Record<string, number>>((acc, task) => {
+  const counts = list.reduce<Partial<Record<TaskState, number>>>((acc, task) => {
     acc[task.status.state] = (acc[task.status.state] ?? 0) + 1;
     return acc;
   }, {});
@@ -65,10 +112,19 @@ export function BuildView() {
     <>
       <PageHead title={t("nav.build")} lead={t("build.lead")} />
       <Card>
-        <CardTitle aside={build.data?.running ? t("build.running") : t("build.stopped")}>
+        <CardTitle
+          aside={
+            <span className="flex items-center gap-2 text-[13px]">
+              <BuildIndicator running={build.data?.running ?? false} />
+              <span className="text-ink">
+                {build.data?.running ? t("build.running") : t("build.stopped")}
+              </span>
+            </span>
+          }
+        >
           {t("build.watch")}
         </CardTitle>
-        <div className="flex items-center gap-3">
+        <CardBody className="flex items-center gap-3">
           {build.data?.running ? (
             <Button variant="danger" onClick={() => stop.mutate()} disabled={stop.isPending}>
               <Square />
@@ -80,37 +136,52 @@ export function BuildView() {
               {t("build.start")}
             </Button>
           )}
-          <div className="ml-auto flex gap-2">
-            {(["created", "running", "succeeded", "failed"] as const).map((state) => (
-              <Badge key={state} tone={STATE_TONE[state]}>
-                {state} {counts[state] ?? 0}
-              </Badge>
+          <div className="ml-auto flex gap-6">
+            {TASK_STATES.map((state) => (
+              <span key={state} className="flex items-baseline gap-2">
+                <TaskStatus state={state} />
+                <span
+                  className={cn(
+                    "font-mono text-[22px] leading-none",
+                    state === "failed" && (counts[state] ?? 0) > 0 ? "text-danger" : "text-ink",
+                  )}
+                >
+                  {counts[state] ?? 0}
+                </span>
+              </span>
             ))}
           </div>
-        </div>
-        {(start.error ?? stop.error) && <Failure error={start.error ?? stop.error} />}
-        {errors.slice(-1).map((error) => (
-          <Failure
-            key={String(error.executionId)}
-            error={new Error(`${String(error.code)}: ${String(error.message)}`)}
-          />
-        ))}
+        </CardBody>
+        {((start.error ?? stop.error) || errors.length > 0) && (
+          <div className="px-[18px] pb-3">
+            {(start.error ?? stop.error) && <Failure error={start.error ?? stop.error} />}
+            {errors.slice(-1).map((error) => (
+              <Failure
+                key={String(error.executionId)}
+                error={new Error(`${String(error.code)}: ${String(error.message)}`)}
+              />
+            ))}
+          </div>
+        )}
       </Card>
       <Card>
         <CardTitle>{t("build.output")}</CardTitle>
         {recent.length === 0 ? (
-          <p className="text-ink-2">{t("build.noOutput")}</p>
+          <p className="m-0 px-[18px] py-4 text-muted">{t("build.noOutput")}</p>
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="m-0 list-none divide-y divide-line-soft p-0">
             {recent.map((event) => {
               const task = event.task as BuildTask;
               return (
-                <li key={task.number} className="flex items-center gap-3 py-1.5">
-                  <Badge tone={STATE_TONE[task.status.state]}>{task.status.state}</Badge>
-                  <span className="tabular-nums text-muted">#{task.number}</span>
-                  <span>{workLabel(task.work)}</span>
-                  <span className="ml-auto text-xs text-ink-2">
-                    {t("build.awaiting")} {String(event.awaitingReview)}
+                <li key={task.number} className="flex items-center gap-3 px-[18px] py-2">
+                  <span className="w-20">
+                    <TaskStatus state={task.status.state} />
+                  </span>
+                  <span className="w-12 font-mono text-xs text-muted">#{task.number}</span>
+                  <span className="font-mono text-[13px]">{workLabel(task.work)}</span>
+                  <span className="ml-auto text-xs text-muted">
+                    {t("build.awaiting")}{" "}
+                    <span className="font-mono text-ink">{String(event.awaitingReview)}</span>
                   </span>
                 </li>
               );
@@ -120,31 +191,39 @@ export function BuildView() {
       </Card>
       <Card>
         <CardTitle aside={list.length}>{t("build.tasks")}</CardTitle>
-        {tasks.error && <Failure error={tasks.error} />}
+        {tasks.error && (
+          <div className="px-[18px]">
+            <Failure error={tasks.error} />
+          </div>
+        )}
         {!tasks.data ? (
-          <Loading />
+          <div className="px-[18px] py-4">
+            <Loading />
+          </div>
         ) : (
           <Table>
             <thead>
               <tr>
                 <Th className="w-16">#</Th>
-                <Th>Work</Th>
-                <Th>State</Th>
+                <Th>{t("build.work")}</Th>
+                <Th className="w-28">{t("build.state")}</Th>
                 <Th />
               </tr>
             </thead>
             <tbody>
               {list.slice(0, 300).map((task) => (
                 <tr key={task.number}>
-                  <Td className="tabular-nums text-muted">{task.number}</Td>
+                  <Td className="font-mono text-xs text-muted">{task.number}</Td>
                   <Td>
-                    {workLabel(task.work)}
+                    <span className="font-mono text-[13px]">{workLabel(task.work)}</span>
                     {task.status.state === "failed" && (
-                      <div className="text-xs text-bad">{task.status.reason}</div>
+                      <div className="mt-1 text-xs leading-[1.7] text-danger">
+                        {task.status.reason}
+                      </div>
                     )}
                   </Td>
                   <Td>
-                    <Badge tone={STATE_TONE[task.status.state]}>{task.status.state}</Badge>
+                    <TaskStatus state={task.status.state} />
                   </Td>
                   <Td className="text-right">
                     {task.status.state === "failed" && <Resume task={task.number} />}

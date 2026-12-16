@@ -9,8 +9,10 @@ export function Alert({
   return (
     <div
       className={cn(
-        "my-2 rounded-md px-3 py-2 text-[13px]",
-        tone === "error" ? "bg-bad-soft text-bad" : "bg-brand-soft text-brand-ink",
+        "my-2 rounded-md border px-3.5 py-2.5 text-[13px] leading-[1.7]",
+        tone === "error"
+          ? "border-danger/40 bg-danger/[0.06] text-[#eba497]"
+          : "border-accent/40 bg-accent/[0.06] text-[#a9c9ee]",
         className,
       )}
       {...props}

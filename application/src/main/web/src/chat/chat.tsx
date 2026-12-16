@@ -1,10 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, Loader2, MessageSquarePlus, Send, Square, Terminal } from "lucide-react";
+import { Loader2, MessageSquarePlus, Square } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Markdown } from "@/components/markdown";
 import { Failure } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { Glyph } from "@/components/ui/glyph";
 import { type AgentEvent, type AgentEvents, api, query } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { href } from "@/lib/route";
@@ -84,22 +84,53 @@ function OperationView({ operation }: { operation: Operation }) {
   return (
     <details
       className={cn(
-        "group mb-2 rounded-md border border-line text-xs",
-        operation.failed && "border-bad/40",
+        "group rounded-md border border-line bg-shell",
+        operation.failed && "border-danger/40",
       )}
     >
-      <summary className="flex cursor-pointer items-center gap-1.5 overflow-hidden px-2 py-1 font-mono text-ink-2">
-        <Terminal className="size-3 shrink-0" />
-        <span className={cn("truncate", operation.failed && "text-bad")}>{operation.command}</span>
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-[7px] text-xs text-muted [&::-webkit-details-marker]:hidden">
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 10 10"
+          aria-hidden="true"
+          className="shrink-0 transition-transform group-open:rotate-90"
+        >
+          <path d="m3.5 2 3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+        <code
+          className={cn(
+            "min-w-0 truncate font-mono text-xs text-[#b8bfc8]",
+            operation.failed && "text-danger",
+          )}
+        >
+          {operation.command}
+        </code>
         {operation.output === undefined && (
           <Loader2 className="ml-auto size-3 shrink-0 animate-spin" />
         )}
       </summary>
-      <pre className="max-h-60 overflow-auto border-t border-line bg-side px-2 py-1.5 font-mono whitespace-pre-wrap">
+      <pre className="m-0 max-h-60 overflow-auto border-t border-line-soft py-2 pr-2.5 pl-[30px] font-mono text-xs break-all whitespace-pre-wrap text-muted">
         {operation.output ?? "…"}
       </pre>
     </details>
   );
+}
+
+type Block =
+  | Exclude<Entry, { kind: "operation" }>
+  | { kind: "operations"; key: number; operations: Operation[] };
+
+/** Runs of operations as one block, so a turn's CLI calls read as one step. */
+function blocks(entries: Entry[]): Block[] {
+  const result: Block[] = [];
+  for (const entry of entries) {
+    const last = result.at(-1);
+    if (entry.kind !== "operation") result.push(entry);
+    else if (last?.kind === "operations") last.operations.push(entry.operation);
+    else result.push({ kind: "operations", key: entry.key, operations: [entry.operation] });
+  }
+  return result;
 }
 
 function useSession() {
@@ -210,76 +241,102 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
   };
 
   return (
-    <aside className="flex min-h-0 flex-col border-l border-line bg-white">
-      <div className="flex h-12 items-center gap-2 border-b border-line px-4">
-        <Bot className="size-4 text-brand" />
-        <span className="font-semibold">{t("chat.title")}</span>
-        <span className="truncate text-xs text-muted">
-          {agent ? Object.values(agent).join(" · ") : ""}
-        </span>
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={reset} title={t("chat.new")}>
+    <aside
+      aria-label={t("chat.title")}
+      className="flex min-h-0 flex-col border-l border-line bg-panel"
+    >
+      <div className="flex items-center gap-2.5 border-b border-line py-2.5 pr-2.5 pl-[18px]">
+        <h2 className="m-0 text-[15px] font-semibold">{t("chat.title")}</h2>
+        {agent && (
+          <span className="ml-auto flex items-center gap-1.5 truncate text-xs text-muted">
+            <i className="inline-block size-1.5 rounded-full bg-person" />
+            {Object.values(agent).join(" ")}
+          </span>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className={cn(!agent && "ml-auto")}
+          onClick={reset}
+          title={t("chat.new")}
+          aria-label={t("chat.new")}
+        >
           <MessageSquarePlus />
-          {t("chat.new")}
         </Button>
       </div>
-      <div ref={log} className="flex-1 overflow-auto px-4 py-3 text-[13.5px] leading-relaxed">
+      <div
+        ref={log}
+        className="flex flex-1 flex-col gap-3.5 overflow-auto px-[18px] pt-[18px] pb-2 text-sm leading-[1.85]"
+      >
         {!agent ? (
-          <p className="text-muted">{t("chat.none")}</p>
+          <p className="m-0 text-muted">{t("chat.none")}</p>
         ) : entries.length === 0 ? (
-          <p className="mt-8 text-center text-muted">{t("chat.empty")}</p>
+          <p className="m-0 mt-8 text-center text-balance text-muted">{t("chat.empty")}</p>
         ) : (
-          entries.map((entry) => {
-            switch (entry.kind) {
+          blocks(entries).map((block) => {
+            switch (block.kind) {
               case "user":
                 return (
                   <div
-                    key={entry.key}
-                    className="mb-3 ml-8 rounded-lg bg-brand-soft px-3 py-2 whitespace-pre-wrap"
+                    key={block.key}
+                    className="max-w-[88%] self-end rounded-[8px_8px_2px_8px] border border-[#323d4a] bg-[#27303b] px-3.5 py-2.5 leading-[1.8] whitespace-pre-wrap"
                   >
-                    {entry.text}
+                    {block.text}
                   </div>
                 );
               case "agent":
                 return (
-                  <div key={entry.key} className="mb-2">
-                    <Markdown text={entry.text} />
+                  <div key={block.key} className="text-prose">
+                    <Markdown text={block.text} />
                   </div>
                 );
-              case "operation":
-                return <OperationView key={entry.key} operation={entry.operation} />;
+              case "operations":
+                return (
+                  <div key={block.key} className="flex flex-col gap-1.5">
+                    <span className="text-xs text-muted">
+                      {t("chat.operations", { n: block.operations.length })}
+                    </span>
+                    {block.operations.map((operation) => (
+                      <OperationView key={operation.id} operation={operation} />
+                    ))}
+                  </div>
+                );
               case "presentation":
                 return (
-                  <div
-                    key={entry.key}
-                    className="mb-3 rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-warn"
+                  <a
+                    key={block.key}
+                    href={href("review", {
+                      presentation: String(block.presentation),
+                      facts: block.facts.join(" "),
+                    })}
+                    className="flex items-start gap-3 rounded-md border border-awaiting/40 bg-awaiting/[0.05] px-3.5 py-3 no-underline hover:bg-awaiting/[0.09]"
                   >
-                    {t("chat.presented", { n: entry.presentation })}{" "}
-                    <a
-                      className="font-semibold underline"
-                      href={href("review", {
-                        presentation: String(entry.presentation),
-                        facts: entry.facts.join(" "),
-                      })}
-                    >
-                      {t("chat.answer")}
-                    </a>
-                  </div>
+                    <Glyph state="review" className="mt-[7px]" />
+                    <span>
+                      <span className="block leading-[1.7] text-ink">
+                        {t("chat.presented", { n: block.presentation })}
+                      </span>
+                      <span className="mt-1 block text-[13px] text-awaiting">
+                        {t("chat.answer")}
+                      </span>
+                    </span>
+                  </a>
                 );
               case "end":
                 return (
                   <div
-                    key={entry.key}
+                    key={block.key}
                     className={cn(
-                      "mb-3 text-xs",
-                      entry.outcome === "failed" ? "text-bad" : "text-muted",
+                      "text-xs",
+                      block.outcome === "failed" ? "text-danger" : "text-muted",
                     )}
                   >
-                    {entry.outcome === "failed" ? t("chat.failed") : t("chat.cancelled")}
-                    {entry.message ? `: ${entry.message}` : ""}
+                    {block.outcome === "failed" ? t("chat.failed") : t("chat.cancelled")}
+                    {block.message ? `: ${block.message}` : ""}
                   </div>
                 );
               default: {
-                const unreachable: never = entry;
+                const unreachable: never = block;
                 return unreachable;
               }
             }
@@ -293,28 +350,44 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
         )}
       </div>
       {agent && (
-        <form onSubmit={submit} className="border-t border-line p-3">
+        <form onSubmit={submit} className="border-t border-line px-3.5 pt-3 pb-3.5">
           {error !== null && <Failure error={error} />}
-          <Textarea
-            rows={3}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit();
-            }}
-            placeholder={t("chat.placeholder")}
-          />
-          <div className="mt-2 flex justify-end gap-2">
-            {running && (
-              <Button type="button" variant="outline" size="sm" onClick={cancel}>
-                <Square />
-                {t("chat.stop")}
+          <div className="rounded-md border border-line bg-shell px-3 py-2.5 focus-within:border-[#3d4f66] focus-within:shadow-[0_0_0_2px_rgb(91_155_224/0.25)]">
+            <textarea
+              rows={2}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit();
+              }}
+              aria-label={t("chat.placeholder")}
+              placeholder={t("chat.placeholder")}
+              className="w-full resize-none border-0 bg-transparent text-sm leading-[1.7] text-ink outline-none placeholder:text-faint focus-visible:outline-none"
+            />
+            <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+              <span>{t("chat.hint")}</span>
+              {running && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="ml-auto h-7"
+                  onClick={cancel}
+                >
+                  <Square />
+                  {t("chat.stop")}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                className={cn("h-7", !running && "ml-auto")}
+                disabled={running || !text.trim()}
+              >
+                {t("chat.send")}
               </Button>
-            )}
-            <Button type="submit" size="sm" disabled={running || !text.trim()}>
-              <Send />
-              {t("chat.send")}
-            </Button>
+            </div>
           </div>
         </form>
       )}

@@ -12,11 +12,16 @@ function inline(text: string): ReactNode[] {
     const token = match[0];
     nodes.push(
       token.startsWith("`") ? (
-        <code key={index} className="rounded bg-side px-1 font-mono text-[12px] break-all">
+        <code
+          key={index}
+          className="rounded border border-line-soft bg-shell px-1 font-mono text-[12px] break-all text-ink-2"
+        >
           {token.slice(1, -1)}
         </code>
       ) : (
-        <strong key={index}>{token.slice(2, -2)}</strong>
+        <strong key={index} className="font-semibold text-ink">
+          {token.slice(2, -2)}
+        </strong>
       ),
     );
     last = index + token.length;
@@ -32,6 +37,11 @@ function cells(line: string): string[] {
     .replace(/\|$/, "")
     .split("|")
     .map((cell) => cell.trim());
+}
+
+/** One line of agent-written text with its inline Markdown: code spans and bold. */
+export function Inline({ text }: { text: string }) {
+  return <>{inline(text)}</>;
 }
 
 const LIST = /^\s*([-*]|\d+\.)\s/;
@@ -52,13 +62,16 @@ export function Markdown({ text }: { text: string }) {
         code.push(lines[index++] ?? "");
       index++;
       blocks.push(
-        <pre key={key} className="mb-2 overflow-auto rounded-md bg-side p-2 font-mono text-[12px]">
+        <pre
+          key={key}
+          className="mb-2.5 overflow-auto rounded-md border border-line-soft bg-shell p-2.5 font-mono text-[12px] leading-relaxed text-ink-2"
+        >
           {code.join("\n")}
         </pre>,
       );
     } else if (/^#{1,6}\s/.test(line)) {
       blocks.push(
-        <div key={key} className="mt-3 mb-1.5 font-semibold">
+        <div key={key} className="mt-3 mb-1.5 font-semibold text-ink">
           {inline(line.replace(/^#+\s*/, ""))}
         </div>,
       );
@@ -69,21 +82,24 @@ export function Markdown({ text }: { text: string }) {
         rows.push(lines[index++] ?? "");
       const body = rows.filter((row) => !/^\s*\|[\s:|-]+\|\s*$/.test(row));
       blocks.push(
-        <div key={key} className="mb-2 overflow-auto">
-          <table className="text-[12px]">
+        <div key={key} className="mb-2.5 overflow-auto">
+          <table className="text-[12px] leading-normal">
             <tbody>
               {body.map((row, rowIndex) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: rows of a rendered text
                 <tr key={rowIndex}>
                   {cells(row).map((cell, cellIndex) =>
                     rowIndex === 0 ? (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: cells of a rendered text
-                      <th key={cellIndex} className="border-b border-line px-1.5 py-0.5 text-left">
+                      <th
+                        // biome-ignore lint/suspicious/noArrayIndexKey: cells of a rendered text
+                        key={cellIndex}
+                        className="border-b border-line px-2 py-1 text-left font-medium text-muted"
+                      >
                         {inline(cell)}
                       </th>
                     ) : (
                       // biome-ignore lint/suspicious/noArrayIndexKey: cells of a rendered text
-                      <td key={cellIndex} className="border-b border-line px-1.5 py-0.5">
+                      <td key={cellIndex} className="border-b border-line-soft px-2 py-1">
                         {inline(cell)}
                       </td>
                     ),
@@ -106,7 +122,7 @@ export function Markdown({ text }: { text: string }) {
         );
       }
       blocks.push(
-        <ul key={key} className="mb-2 list-disc pl-5">
+        <ul key={key} className="dash-list mb-2.5">
           {items}
         </ul>,
       );
@@ -122,7 +138,7 @@ export function Markdown({ text }: { text: string }) {
         paragraph.push(lines[index++] ?? "");
       }
       blocks.push(
-        <p key={key} className="mb-2 whitespace-pre-wrap">
+        <p key={key} className="mb-2.5 whitespace-pre-wrap last:mb-0">
           {inline(paragraph.join("\n"))}
         </p>,
       );

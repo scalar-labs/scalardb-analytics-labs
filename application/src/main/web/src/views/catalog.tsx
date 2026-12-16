@@ -1,8 +1,8 @@
-import { ChevronRight } from "lucide-react";
 import { Fragment, useState } from "react";
 import { Evidence, KnowledgeValue, StateBadge, useToggle } from "@/components/knowledge";
 import { Failure, Loading, PageHead } from "@/components/page";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Glyph } from "@/components/ui/glyph";
 import { Table, Td, Th } from "@/components/ui/table";
 import { Input } from "@/components/ui/textarea";
 import type { AtAddress, ElementKnowledge, RootLevel, TableLevel } from "@/lib/api";
@@ -10,6 +10,9 @@ import { predicateName, t } from "@/lib/i18n";
 import { useCatalog } from "@/lib/queries";
 import { href } from "@/lib/route";
 import { cn, elementLabel, shortUrn } from "@/lib/utils";
+
+const TREE_ITEM =
+  "relative flex items-center gap-2 rounded-[5px] px-3 py-1.5 text-muted no-underline hover:bg-white/[0.025] hover:text-ink aria-[current=true]:bg-raised aria-[current=true]:text-ink aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-sm aria-[current=true]:before:bg-accent aria-[current=true]:before:content-['']";
 
 function revisionOf(address: AtAddress) {
   return address.knowledge.status === "selected" ? address.knowledge.fact.revision : null;
@@ -20,21 +23,22 @@ function Rule({ address }: { address: AtAddress }) {
   const [open, toggle] = useToggle();
   const revision = revisionOf(address);
   return (
-    <div className="-mt-px grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border border-line px-4 py-3 first:rounded-t-md last:rounded-b-md">
-      <h3 className="col-start-1 row-start-1 m-0 text-[15px] font-semibold">
+    <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 border-t border-line-soft px-[18px] py-3 first:border-t-0">
+      <h3 className="col-start-1 row-start-1 m-0 text-sm font-medium">
         {predicateName(address.predicate)}
       </h3>
       <div className="col-start-2 row-start-1 self-start justify-self-end">
         <StateBadge knowledge={address.knowledge} />
       </div>
-      <div className="col-span-2 text-ink-2">
+      <div className="prose-jp col-span-2 max-w-none text-sm leading-[1.8]">
         <KnowledgeValue knowledge={address.knowledge} />
       </div>
       {revision && (
         <button
           type="button"
           onClick={toggle}
-          className="col-span-2 justify-self-start text-xs text-brand hover:underline"
+          aria-expanded={open}
+          className="col-span-2 cursor-pointer justify-self-start text-xs text-accent hover:underline"
         >
           {t("catalog.evidence")}
         </button>
@@ -50,10 +54,12 @@ function Rule({ address }: { address: AtAddress }) {
 
 function ElementRules({ element, label }: { element: ElementKnowledge; label?: string }) {
   return (
-    <div className="mb-4">
-      <div className="mb-1 font-mono text-xs text-ink-2">
-        {label ?? shortUrn(element.element.element)}
-      </div>
+    <div className="border-t border-line first:border-t-0">
+      {label !== "" && (
+        <div className="border-b border-line-soft bg-white/[0.015] px-[18px] py-2 font-mono text-xs text-ink-2">
+          {label ?? shortUrn(element.element.element)}
+        </div>
+      )}
       <div>
         {element.predicates.addresses.map((address) => (
           <Rule key={address.factAddress} address={address} />
@@ -76,14 +82,16 @@ function FieldRows({ field }: { field: ElementKnowledge }) {
         return (
           <Fragment key={address.factAddress}>
             <tr
-              className={cn(revision && "cursor-pointer hover:bg-side/70")}
+              className={cn(revision && "cursor-pointer hover:bg-white/[0.022]")}
               onClick={() =>
                 revision && setOpen(open === address.factAddress ? null : address.factAddress)
               }
             >
-              <Td className="font-mono text-[13px]">{index === 0 ? name : ""}</Td>
+              <Td className={cn("font-mono text-[13px]", index > 0 && "border-t-transparent")}>
+                {index === 0 ? name : ""}
+              </Td>
               <Td>{predicateName(address.predicate)}</Td>
-              <Td className="text-ink-2">
+              <Td className="text-prose">
                 <KnowledgeValue knowledge={address.knowledge} />
               </Td>
               <Td className="whitespace-nowrap">
@@ -93,7 +101,7 @@ function FieldRows({ field }: { field: ElementKnowledge }) {
             {open === address.factAddress && revision && (
               <tr>
                 <td />
-                <td colSpan={3} className="pb-2">
+                <td colSpan={3} className="px-[18px] pb-3">
                   <Evidence revision={revision} />
                 </td>
               </tr>
@@ -111,10 +119,29 @@ function TableDetail({ table }: { table: TableLevel }) {
   return (
     <>
       <Card>
-        <CardTitle aside={`${t("state.review")} ${table.counts.awaitingReview}`}>
+        <CardTitle
+          aside={
+            <span className="flex items-center gap-4">
+              <span className="flex items-center gap-1.5">
+                <Glyph state="machine" />
+                <span className="font-mono text-ink">{table.counts.confirmed}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Glyph state="review" />
+                <span className="font-mono text-ink">{table.counts.awaitingReview}</span>
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Glyph state="missing" />
+                <span className="font-mono text-ink">{table.counts.missingCorePredicates}</span>
+              </span>
+            </span>
+          }
+        >
           <span className="font-mono">{table.canonical}</span>
         </CardTitle>
-        <ElementRules element={unit.dataset} label="" />
+        <div>
+          <ElementRules element={unit.dataset} label="" />
+        </div>
       </Card>
       {unit.fields.length > 0 && (
         <Card>
@@ -122,10 +149,10 @@ function TableDetail({ table }: { table: TableLevel }) {
           <Table>
             <thead>
               <tr>
-                <Th>{t("catalog.column")}</Th>
+                <Th className="w-44">{t("catalog.column")}</Th>
                 <Th>{t("catalog.item")}</Th>
                 <Th>{t("catalog.content")}</Th>
-                <Th>{t("catalog.state")}</Th>
+                <Th className="w-32">{t("catalog.state")}</Th>
               </tr>
             </thead>
             <tbody>
@@ -139,21 +166,25 @@ function TableDetail({ table }: { table: TableLevel }) {
       {unit.measures.length > 0 && (
         <Card>
           <CardTitle>{t("catalog.measures")}</CardTitle>
-          {unit.measures.map((measure) => (
-            <ElementRules key={measure.element.element} element={measure} />
-          ))}
+          <div>
+            {unit.measures.map((measure) => (
+              <ElementRules key={measure.element.element} element={measure} />
+            ))}
+          </div>
         </Card>
       )}
       {unit.correspondences.length > 0 && (
         <Card>
           <CardTitle>{t("catalog.correspondences")}</CardTitle>
-          {unit.correspondences.map((correspondence) => (
-            <ElementRules
-              key={correspondence.element.element}
-              element={correspondence}
-              label={elementLabel(correspondence.element.element)}
-            />
-          ))}
+          <div>
+            {unit.correspondences.map((correspondence) => (
+              <ElementRules
+                key={correspondence.element.element}
+                element={correspondence}
+                label={elementLabel(correspondence.element.element)}
+              />
+            ))}
+          </div>
         </Card>
       )}
     </>
@@ -168,30 +199,37 @@ function Overview({ root }: { root: RootLevel }) {
         <Table>
           <thead>
             <tr>
-              <Th>Table</Th>
-              <Th>
-                {t("home.byMachine")} / {t("home.byHuman")}
-              </Th>
-              <Th>{t("home.awaiting")}</Th>
-              <Th>{t("home.missing")}</Th>
+              <Th>{t("catalog.table")}</Th>
+              <Th className="text-right">{t("home.confirmed")}</Th>
+              <Th className="text-right">{t("state.review")}</Th>
+              <Th className="text-right">{t("state.missing")}</Th>
             </tr>
           </thead>
           <tbody>
             {root.dataSources.flatMap((source) =>
               source.namespaces.flatMap((namespace) =>
                 namespace.tables.map((table) => (
-                  <tr key={table.canonical} className="hover:bg-side/70">
+                  <tr key={table.canonical} className="hover:bg-white/[0.022]">
                     <Td>
                       <a
-                        className="font-mono text-[13px] hover:text-brand"
+                        className="font-mono text-[13px] no-underline hover:text-accent"
                         href={href("catalog", { table: table.canonical })}
                       >
                         {table.canonical}
                       </a>
                     </Td>
-                    <Td className="tabular-nums">{table.counts.confirmed}</Td>
-                    <Td className="tabular-nums">{table.counts.awaitingReview}</Td>
-                    <Td className="tabular-nums">{table.counts.missingCorePredicates}</Td>
+                    <Td className="text-right font-mono">{table.counts.confirmed}</Td>
+                    <Td
+                      className={cn(
+                        "text-right font-mono",
+                        table.counts.awaitingReview > 0 && "text-awaiting",
+                      )}
+                    >
+                      {table.counts.awaitingReview}
+                    </Td>
+                    <Td className="text-right font-mono text-muted">
+                      {table.counts.missingCorePredicates}
+                    </Td>
                   </tr>
                 )),
               ),
@@ -202,13 +240,15 @@ function Overview({ root }: { root: RootLevel }) {
       {root.domainWide.length > 0 && (
         <Card>
           <CardTitle>{t("catalog.domainWide")}</CardTitle>
-          {root.domainWide.map((element) => (
-            <ElementRules
-              key={element.element.element}
-              element={element}
-              label={`${shortUrn(element.element.element)}（${element.element.kind.toLowerCase()}）`}
-            />
-          ))}
+          <div>
+            {root.domainWide.map((element) => (
+              <ElementRules
+                key={element.element.element}
+                element={element}
+                label={`${shortUrn(element.element.element)}（${element.element.kind.toLowerCase()}）`}
+              />
+            ))}
+          </div>
         </Card>
       )}
     </>
@@ -241,47 +281,51 @@ export function CatalogView({ params }: { params: Record<string, string> }) {
         title={t("nav.catalog")}
         lead={t("catalog.lead")}
         aside={
-          <span className="font-mono text-[11px] text-muted">
-            {t("common.snapshot")} {shortUrn(catalog.data.catalogSnapshot)}
+          <span className="font-mono text-xs text-muted">
+            snapshot {catalog.data.catalogSnapshot.split(":").at(-1)}
           </span>
         }
       />
-      <div className="grid grid-cols-[250px_1fr] items-start gap-5">
-        <nav className="sticky top-0 rounded-lg border border-line p-3">
+      <div className="grid grid-cols-[232px_minmax(0,1fr)] items-start gap-6">
+        <nav
+          aria-label={t("nav.catalog")}
+          className="sticky top-0 rounded-md border border-line bg-panel p-1.5"
+        >
           <Input
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
             placeholder={t("catalog.filter")}
-            className="mb-3 h-8 text-[13px]"
+            aria-label={t("catalog.filter")}
+            className="mb-1.5 h-8 text-[13px]"
           />
-          <a
-            href={href("catalog")}
-            aria-current={selected === null}
-            className="block rounded px-2 py-1 font-semibold hover:bg-side aria-[current=true]:bg-brand-soft"
-          >
+          <a href={href("catalog")} aria-current={selected === null} className={TREE_ITEM}>
             {t("catalog.overview")}
           </a>
           {root.dataSources.map((source) => (
             <div key={source.registration}>
-              <div className="px-2 pt-2 font-bold">{source.registration}</div>
+              <div className="px-3 pt-3 pb-0.5 text-[13px] font-semibold">
+                {source.registration}
+              </div>
               {source.namespaces.map((namespace) => {
                 const shown = namespace.tables.filter(matches);
                 if (shown.length === 0) return null;
                 return (
                   <div key={namespace.namespace}>
-                    <div className="py-0.5 pl-5 text-ink-2">{namespace.namespace}</div>
+                    <div className="py-0.5 pl-3 font-mono text-xs text-muted">
+                      {namespace.namespace}
+                    </div>
                     {shown.map((table) => (
                       <a
                         key={table.canonical}
                         href={href("catalog", { table: table.canonical })}
                         aria-current={selected?.canonical === table.canonical}
-                        className="flex items-center rounded py-1 pr-2 pl-8 hover:bg-side aria-[current=true]:bg-brand-soft"
+                        className={cn(TREE_ITEM, "pl-5 font-mono text-[13px]")}
                       >
-                        <ChevronRight className="mr-1 size-3 text-muted" />
-                        {table.table}
+                        <span className="truncate">{table.table}</span>
                         {table.counts.awaitingReview > 0 && (
-                          <span className="ml-auto text-xs text-warn">
-                            ● {table.counts.awaitingReview}
+                          <span className="ml-auto flex items-center gap-1.5 font-mono text-xs text-awaiting">
+                            <Glyph state="review" />
+                            {table.counts.awaitingReview}
                           </span>
                         )}
                       </a>
