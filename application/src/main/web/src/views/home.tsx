@@ -3,8 +3,9 @@ import { Failure, Loading, PageHead } from "@/components/page";
 import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
 import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
 import type { ElementKnowledge, ReviewItem, RootLevel, TableLevel } from "@/lib/api";
+import { useBuildActivity } from "@/lib/build";
 import { predicateName, suggestionName, t } from "@/lib/i18n";
-import { useBuild, useCatalog, useDomain, useReview, useSources, useTasks } from "@/lib/queries";
+import { useCatalog, useDomain, useReview, useSources, useTasks } from "@/lib/queries";
 import { href } from "@/lib/route";
 import { cn, elementLabel } from "@/lib/utils";
 
@@ -128,7 +129,7 @@ export function HomeView() {
   const catalog = useCatalog();
   const review = useReview();
   const sources = useSources();
-  const build = useBuild();
+  const activity = useBuildActivity();
   const tasks = useTasks();
   const domain = useDomain();
   if (catalog.error) return <Failure error={catalog.error} />;
@@ -145,7 +146,7 @@ export function HomeView() {
   }
   const items = review.data ? distinctItems(review.data.groups) : [];
   const states = tasks.data?.tasks.map((task) => task.status.state) ?? [];
-  const running = build.data?.running ?? false;
+  const buildState = activity?.state ?? "stopped";
 
   return (
     <>
@@ -179,7 +180,7 @@ export function HomeView() {
         />
         <Count
           label={t("nav.build")}
-          glyph={<BuildIndicator running={running} />}
+          glyph={<BuildIndicator state={buildState} />}
           value={
             <span className="flex items-baseline gap-[18px]">
               <span>
@@ -194,7 +195,11 @@ export function HomeView() {
           }
           note={
             <a href={href("build")} className="text-muted-foreground no-underline hover:underline">
-              {running ? t("home.buildRunning") : t("home.buildStopped")}
+              {buildState === "working"
+                ? t("home.buildRunning")
+                : buildState === "waiting"
+                  ? t("home.buildWaiting")
+                  : t("home.buildStopped")}
             </a>
           }
         />

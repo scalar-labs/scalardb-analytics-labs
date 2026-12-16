@@ -65,12 +65,35 @@ export function Glyph({ state, className }: { state: KnowledgeState; className?:
   }
 }
 
-/** The build's state: a turning arc while it runs. */
-export function BuildIndicator({ running }: { running: boolean }) {
+/**
+ * The build's activity: a grey ring while it is stopped, a still ring while it waits for work, and a
+ * turning arc only while it works through tasks.
+ */
+export function BuildIndicator({
+  state,
+  className,
+}: {
+  state: "stopped" | "waiting" | "working";
+  className?: string;
+}) {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="shrink-0">
-      <circle cx="7" cy="7" r="5.5" fill="none" stroke="#2f3741" strokeWidth="1.5" />
-      {running && (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <circle
+        cx="7"
+        cy="7"
+        r="5.5"
+        fill="none"
+        stroke={state === "waiting" ? "rgb(91 155 224 / 0.55)" : "#2f3741"}
+        strokeWidth="1.5"
+      />
+      {state === "waiting" && <circle cx="7" cy="7" r="1.6" fill="rgb(91 155 224 / 0.7)" />}
+      {state === "working" && (
         <circle
           cx="7"
           cy="7"

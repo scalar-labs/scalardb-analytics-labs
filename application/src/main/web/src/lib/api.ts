@@ -176,22 +176,57 @@ export type Review = {
   groups: { table: string | null; items: ReviewItem[] }[];
 };
 
+/** What a build task does: evaluate one Fact, re-evaluate every candidate, or run a Generator. */
+export type BuildWork =
+  | { kind: "policy-evaluation"; fact: string }
+  | { kind: "policy-re-evaluation" }
+  | { kind: "generator-run"; generator: string };
+
+/** What a succeeded build task did, by its outcome. */
+export type BuildResult =
+  | { outcome: "evaluated"; commit: number; modelVersion: unknown }
+  | { outcome: "evaluated-inline"; commit: number }
+  | { outcome: "no-longer-awaiting" }
+  | { outcome: "superseded"; followUp: number }
+  | {
+      outcome: "re-evaluated";
+      policyVersion: string;
+      commit: number | null;
+      evaluationTasks: number[];
+    }
+  | {
+      outcome: "generated";
+      generatorVersion: string;
+      commit: number | null;
+      missingInputs: string[];
+    };
+
 export type BuildTask = {
   number: number;
-  work: { kind: string; generator?: string; fact?: string };
+  work: BuildWork;
   triggers: string[];
   status:
     | { state: "created" }
     | { state: "running" }
-    | { state: "succeeded"; result: unknown }
+    | { state: "succeeded"; result: BuildResult }
     | { state: "failed"; reason: string };
+};
+
+/** One line the watching build printed: a finished task, an error, or another envelope. */
+export type BuildLine = { sequence: number; output: Record<string, unknown> };
+
+/** A finished task, with the domain's items awaiting review once it finished. */
+export type BuildTaskEvent = {
+  schema: "scalardb-analytics/build-task-event";
+  task: BuildTask;
+  awaitingReview: number;
 };
 
 export type BuildStatus = {
   running: boolean;
   exitCode: number | null;
   sequence: number;
-  lines: { sequence: number; output: Record<string, unknown> }[];
+  lines: BuildLine[];
 };
 
 /** A registered data source: its connector and the options whose values are not secret. */

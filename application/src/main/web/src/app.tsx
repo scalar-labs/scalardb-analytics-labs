@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { Chat } from "@/chat/chat";
 import { Failure } from "@/components/page";
 import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
+import { activityLabel, useBuildActivity } from "@/lib/build";
 import { type Language, language, type MessageKey, setLanguage, t } from "@/lib/i18n";
-import { useBuild, useDomain, useReview, useTasks, useWorkspace } from "@/lib/queries";
+import { useDomain, useReview, useTasks, useWorkspace } from "@/lib/queries";
 import { href, useRoute, type View } from "@/lib/route";
 import { BuildView } from "@/views/build";
 import { CatalogView } from "@/views/catalog";
@@ -84,11 +85,11 @@ const LEGEND: { state: KnowledgeState; label: MessageKey }[] = [
 
 function Header() {
   const domain = useDomain();
-  const build = useBuild();
+  const activity = useBuildActivity();
   const tasks = useTasks();
   const review = useReview();
-  const running = build.data?.running ?? false;
   const states = tasks.data?.tasks.map((task) => task.status.state) ?? [];
+  const remaining = states.filter((state) => state === "created" || state === "running").length;
   const pending = review.data ? distinctItems(review.data.groups).length : null;
   return (
     <header className="col-span-full flex items-center border-b border-border px-5">
@@ -103,17 +104,27 @@ function Header() {
         <span className="text-xs text-muted-foreground">{t("header.domain")}</span>
         <span className="truncate text-[15px] font-semibold">{domain}</span>
       </div>
-      <div className="ml-auto flex items-center gap-[22px] text-[13px]">
+      <div className="ml-auto flex min-w-0 items-center gap-[22px] pl-6 text-[13px]">
         <a
           href={href("build")}
-          className="flex items-center gap-2 whitespace-nowrap text-muted-foreground no-underline"
+          className="flex min-w-0 items-center gap-2 whitespace-nowrap text-muted-foreground no-underline"
         >
-          <BuildIndicator running={running} />
-          <strong className="font-medium text-foreground">
-            {running ? t("build.running") : t("build.stopped")}
-          </strong>
+          {activity && (
+            <>
+              <BuildIndicator state={activity.state} />
+              <strong className="max-w-[340px] truncate font-medium text-foreground">
+                {activityLabel(activity)}
+              </strong>
+            </>
+          )}
           {tasks.data && (
             <>
+              {remaining > 0 && (
+                <span>
+                  {t("header.remaining")}{" "}
+                  <span className="font-mono text-foreground">{remaining}</span>
+                </span>
+              )}
               <span>
                 {t("header.succeeded")}{" "}
                 <span className="font-mono text-foreground">
@@ -170,7 +181,7 @@ function LanguageSwitch() {
 
 function Navigation({ current }: { current: View }) {
   const review = useReview();
-  const build = useBuild();
+  const activity = useBuildActivity();
   const pending = review.data ? distinctItems(review.data.groups).length : 0;
   const snapshot = review.data?.catalogSnapshot.split(":").at(-1);
   return (
@@ -187,13 +198,13 @@ function Navigation({ current }: { current: View }) {
           {view === "review" && pending > 0 && (
             <span className="ml-auto font-mono text-xs text-awaiting">{pending}</span>
           )}
-          {view === "build" && build.data?.running && (
+          {view === "build" && activity?.state === "working" && (
             <svg
               width="8"
               height="8"
               viewBox="0 0 8 8"
               role="img"
-              aria-label={t("build.running")}
+              aria-label={activityLabel(activity)}
               className="ml-auto"
             >
               <circle cx="4" cy="4" r="3" fill="#5b9be0" />
