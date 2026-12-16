@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, MessageSquarePlus, PanelRightClose, PanelRightOpen } from "lucide-react";
-import { type FocusEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ControlsConfig, LinkSafetyConfig, StreamdownTranslations } from "streamdown/core";
 import {
   Conversation,
@@ -433,9 +433,13 @@ function Composer({
 }
 
 /**
- * The agent pane. It widens while it holds focus, so a conversation has room beside the page, and
- * returns to its normal width when focus leaves it, unless the person pinned it wide. The layout in
- * app.tsx reads `data-expanded` to size its column.
+ * The agent pane. It widens while the person works in it, so a conversation has room beside the
+ * page, and returns to its normal width when they click or move focus anywhere else, unless they
+ * pinned it wide. The layout in app.tsx reads `data-expanded` to size its column.
+ *
+ * Where the person works is read from every pointer press and focus change in the document, not from
+ * the pane's own blur: a focused control that is replaced, such as Send turning into Stop, loses
+ * focus without a blur, which would leave the pane wide for good.
  */
 export function Chat({ agent }: { agent: Record<string, string> | null }) {
   const { events, running, send, cancel, reset } = useSession();
@@ -451,18 +455,26 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
     });
   };
 
-  const onBlur = (event: FocusEvent<HTMLElement>) => {
-    const next = event.relatedTarget;
-    if (!(next instanceof Node && event.currentTarget.contains(next))) setFocused(false);
-  };
+  const pane = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const track = (event: Event) => {
+      const target = event.target;
+      setFocused(target instanceof Node && (pane.current?.contains(target) ?? false));
+    };
+    document.addEventListener("pointerdown", track, true);
+    document.addEventListener("focusin", track, true);
+    return () => {
+      document.removeEventListener("pointerdown", track, true);
+      document.removeEventListener("focusin", track, true);
+    };
+  }, []);
 
   return (
     <aside
+      ref={pane}
       aria-label={t("chat.title")}
       data-expanded={expanded}
       tabIndex={-1}
-      onFocus={() => setFocused(true)}
-      onBlur={onBlur}
       className="flex min-h-0 min-w-0 flex-col border-l border-border bg-card outline-none data-[expanded=true]:shadow-[-12px_0_24px_-16px_rgb(0_0_0/0.6)]"
     >
       <div className="flex items-center gap-1 border-b border-border py-2.5 pr-2.5 pl-[18px]">

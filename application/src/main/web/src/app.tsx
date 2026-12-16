@@ -1,7 +1,15 @@
+import { Languages } from "lucide-react";
 import type { ReactNode } from "react";
 import { Chat } from "@/chat/chat";
 import { Failure } from "@/components/page";
 import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { activityLabel, useBuildActivity } from "@/lib/build";
 import { type Language, language, type MessageKey, setLanguage, t } from "@/lib/i18n";
 import { useDomain, useReview, useTasks, useWorkspace } from "@/lib/queries";
@@ -140,7 +148,6 @@ function Header() {
             </>
           )}
         </a>
-        <LanguageSwitch />
         {pending !== null && pending > 0 && (
           <a
             href={href("review")}
@@ -155,27 +162,28 @@ function Header() {
   );
 }
 
-/** The display language: English or Japanese. */
+/** The display language, at the foot of the nav: the current one, and a menu to choose the other. */
 function LanguageSwitch() {
   const options: { value: Language; label: string }[] = [
-    { value: "en", label: "EN" },
+    { value: "en", label: "English" },
     { value: "ja", label: "日本語" },
   ];
   return (
-    <fieldset className="flex items-center rounded-md border border-border p-0.5 text-xs">
-      <legend className="sr-only">{t("header.language")}</legend>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={language === option.value}
-          onClick={() => setLanguage(option.value)}
-          className="rounded-[4px] px-2 py-0.5 text-muted-foreground hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
-        >
-          {option.label}
-        </button>
-      ))}
-    </fieldset>
+    <Select value={language} onValueChange={(value) => setLanguage(value === "ja" ? "ja" : "en")}>
+      <SelectTrigger size="sm" aria-label={t("header.language")} className="w-full text-xs">
+        <span className="flex items-center gap-1.5">
+          <Languages className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          <SelectValue />
+        </span>
+      </SelectTrigger>
+      <SelectContent side="top" align="start">
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value} className="text-xs">
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -232,6 +240,9 @@ function Navigation({ current }: { current: View }) {
           <span className="font-mono text-ink-2">snapshot {snapshot}</span>
         </div>
       )}
+      <div className="px-1 pt-2 pb-3">
+        <LanguageSwitch />
+      </div>
     </nav>
   );
 }
