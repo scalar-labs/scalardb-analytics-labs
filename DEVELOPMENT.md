@@ -188,12 +188,10 @@ releases, and the ScalarDB SQL package registry with the organization secret `CR
 
 ## Documentation site
 
-The [documentation site](https://scalar-labs.github.io/scalardb-analytics-labs/) publishes the
-repository's Markdown, such as the READMEs, this document, `docs/`, and the changelog, with the
-user guide pages under `site/`. Page URLs follow repository paths, so the documents' relative links
-work on the site as they do on GitHub; a link to a file that is not a page goes to that file on
-GitHub. The site also provides `llms.txt`, `llms-full.txt`, and the Markdown of each page for LLMs.
-It is built with VitePress and needs Node.js 24 and pnpm:
+The [documentation site](https://scalar-labs.github.io/scalardb-analytics-labs/) has its own pages
+under `site/`, written for first-time readers; `docs/` stays the canonical reference, as
+[`docs/README.md`](docs/README.md#documentation-site) describes. It is built with VitePress and
+needs Node.js 24 and pnpm:
 
 ```console
 pnpm --dir site install --frozen-lockfile
@@ -201,9 +199,8 @@ pnpm --dir site dev      # serve with live reload
 pnpm --dir site build    # what CI runs; dead links fail it
 ```
 
-A new page appears in the navigation only when `site/.vitepress/config.mts` lists it in the
-sidebar. The [`Docs`](.github/workflows/docs.yml) workflow builds the site on pull requests and
-deploys it to GitHub Pages on each `main` push.
+The [`Docs`](.github/workflows/docs.yml) workflow builds the site on pull requests and deploys it
+to GitHub Pages on each `main` push.
 
 ## Release
 

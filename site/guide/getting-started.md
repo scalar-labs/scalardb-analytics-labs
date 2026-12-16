@@ -1,34 +1,32 @@
 # Getting started
 
-This guide installs the distribution and runs a first query through a
-workspace.
+Install the CLI and run a first query.
 
-## Install the distribution
+## Requirements
 
-Download the archive for your platform from
+- macOS on Apple silicon, or Linux on x86_64 or arm64
+- Java 25 or later, through `JAVA_HOME` or `java` on `PATH`
+- A PostgreSQL database for the catalog store
+
+## 1. Install
+
+Download the archive for your platform (`osx_arm64`, `linux_amd64`, or `linux_arm64`) from
 [GitHub Releases](https://github.com/scalar-labs/scalardb-analytics-labs/releases):
-`scalardb-analytics-<version>-<platform>.tar.gz`, where the platform is
-`osx_arm64`, `linux_amd64`, or `linux_arm64`. An archive runs only on its
-platform. With the `gh` CLI:
 
-```console
+```sh
 gh release download v<version> --repo scalar-labs/scalardb-analytics-labs \
   --pattern 'scalardb-analytics-<version>-<platform>.tar.gz'
 tar -xzf scalardb-analytics-<version>-<platform>.tar.gz
 cd scalardb-analytics-<version>-<platform>
 ```
 
-The distribution needs only a Java 25 or later runtime, selected through
-`JAVA_HOME` or the `java` command on `PATH`. What the archive contains is in
-[Get the distribution](../README.md#get-the-distribution).
+## 2. Create a workspace
 
-## Initialize a workspace
+A workspace points the CLI at its catalog store. The password is read from the named environment
+variable and never written to disk.
 
-A workspace binds a directory to one Physical Catalog catalog, whose store is a
-database you provide. The named environment variable supplies the store
-password, which is not written to the workspace:
-
-```console
+```sh
+export CATALOG_PASSWORD=...
 bin/scalardb-analytics workspace init \
   --workspace ./analytics-workspace \
   --catalog analytics \
@@ -37,27 +35,27 @@ bin/scalardb-analytics workspace init \
   --store-password-env CATALOG_PASSWORD
 ```
 
-## Run a query
+## 3. Run a query
 
-```console
-bin/scalardb-analytics query \
-  --workspace ./analytics-workspace \
-  --sql "SELECT 1 AS answer"
+```sh
+bin/scalardb-analytics query --workspace ./analytics-workspace --sql "SELECT 1 AS answer"
 ```
-
-The command returns a versioned JSON envelope:
 
 ```json
-{"schema":"scalardb-analytics/query-result","schemaVersion":"1","executionId":"...","fields":[{"name":"answer","type":"Int(32, true)","nullable":true,"children":[]}],"rows":[[1]],"truncated":false}
+{
+  "schema": "scalardb-analytics/query-result",
+  "schemaVersion": "1",
+  "fields": [{ "name": "answer", "type": "Int(32, true)", "nullable": true, "children": [] }],
+  "rows": [[1]],
+  "truncated": false
+}
 ```
 
-Registered data sources are addressed as `source.namespace.table`.
+The output is abridged and pretty-printed; the CLI prints one line.
 
 ## Next steps
 
-- Register sample PostgreSQL and MySQL sources and query across them:
-  [Quickstart runbook](../examples/quickstart/README.md).
-- Have an AI agent build the Semantic Catalog and answer a business question
-  with cited SQL: [Agent-loop runbook](../examples/agent-loop/README.md).
-- Look up source registration, metadata discovery, SQL input modes, time
-  limits, and the Query Agent Skill: [CLI](../application/README.md#standalone-cli).
+- [Quickstart runbook](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/quickstart/README.md):
+  register PostgreSQL and MySQL sources and join across them.
+- [Agent-loop runbook](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/agent-loop/README.md):
+  have an AI agent build the Semantic Catalog and answer a business question.

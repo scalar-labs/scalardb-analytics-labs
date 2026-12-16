@@ -37,3 +37,12 @@ implements it removes the marker in the same change.
 Each settled claim has one canonical home. Other documents may summarize it only as needed for
 their own mental model and should link to that home. Rewrite or remove superseded material instead
 of retaining before-and-after narration; Git preserves history.
+
+## Documentation site
+
+The [documentation site](https://scalar-labs.github.io/scalardb-analytics-labs/) under `site/`
+introduces the product to first-time readers: its concepts, how to use it, and an overview of the
+architecture. It summarizes; this directory stays the canonical reference, and site pages link here
+for detail instead of repeating it. Site pages favor diagrams, code, and short structured sections
+over long prose. When a change here alters what a site page says, update that page in the same
+change.

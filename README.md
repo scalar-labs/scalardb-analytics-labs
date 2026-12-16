@@ -7,9 +7,9 @@ The current MVP accepts SQL through a non-interactive CLI, executes it with an e
 Query Engine, and returns a versioned JSON result. The CLI is the machine-to-machine boundary for
 an external Query Agent; this repository does not implement the agent runtime or SQL generation.
 
-The [documentation site](https://scalar-labs.github.io/scalardb-analytics-labs/) presents this README,
-the runbooks, and the developer documentation together. To build the application or change it,
-see [`DEVELOPMENT.md`](DEVELOPMENT.md).
+The [documentation site](https://scalar-labs.github.io/scalardb-analytics-labs/) introduces the
+product and how to use it. To build the application or change it, see
+[`DEVELOPMENT.md`](DEVELOPMENT.md).
 
 ## Get the distribution
 
