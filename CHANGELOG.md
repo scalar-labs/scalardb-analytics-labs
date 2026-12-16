@@ -9,10 +9,7 @@ uses calendar versioning in the form `YYYY.M.D`, the release date without zero p
 
 ### Added
 
-- `source register --file` registers a data source of any connector in the connectors
-  distribution, such as Salesforce, from JSON that names the connector and its options. It
-  replaces the per-database options, and `source list`, `source show`, and `metadata list` move to
-  `schemaVersion` 2.
+- `source register --file` registers a data source of any connector by its name and options as JSON.
 
 ### Fixed
 
