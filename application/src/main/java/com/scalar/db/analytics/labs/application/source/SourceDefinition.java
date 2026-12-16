@@ -132,7 +132,8 @@ public record SourceDefinition(String connector, Map<String, JsonNode> options) 
         yield new DataSourceRegistration.Value.StringValue(value.asText());
       }
       case INTEGER -> {
-        if (!value.canConvertToExactIntegral() || !value.canConvertToLong()) {
+        // Only an integer token: a fractional one is parsed as a double and could round to one.
+        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
           throw invalid("The option " + key + " takes an integer.");
         }
         yield new DataSourceRegistration.Value.IntegerValue(value.asLong());

@@ -400,6 +400,10 @@ class ScalarDbAnalyticsCliIntegrationTest {
             postgresSourceFile(POSTGRES_PASSWORD).replaceFirst("\"host\": \"[^\"]*\", ", ""),
             "requires the option host",
             postgresSourceFile(POSTGRES_PASSWORD).replaceFirst("\"port\": \\d+", "\"port\": \"x\""),
+            "takes an integer",
+            // A fractional number is refused rather than rounded to the integer it is close to.
+            postgresSourceFile(POSTGRES_PASSWORD)
+                .replaceFirst("\"port\": (\\d+)", "\"port\": $1.0000000000001"),
             "takes an integer");
     for (var refusal : refusals.entrySet()) {
       var refused =
