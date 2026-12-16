@@ -82,14 +82,7 @@ abstract class DownloadGitHubReleaseAsset : DefaultTask() {
         )
         if (release.statusCode() != 200) {
             throw GradleException(
-                "Reading $releaseUri failed with HTTP ${release.statusCode()}. " +
-                    if (token == null) {
-                        "Without a GitHub token the API rate limit is low; set the githubToken " +
-                            "Gradle property or the GITHUB_TOKEN environment variable, or log in " +
-                            "with the gh CLI."
-                    } else {
-                        "Check that the GitHub token is valid."
-                    },
+                "Reading $releaseUri failed with HTTP ${release.statusCode()}.",
             )
         }
         @Suppress("UNCHECKED_CAST")
@@ -98,8 +91,8 @@ abstract class DownloadGitHubReleaseAsset : DefaultTask() {
         val assetUri = assets.firstOrNull { it["name"] == assetName.get() }?.get("url") as String?
             ?: throw GradleException("The ${tag.get()} release has no asset named ${assetName.get()}.")
 
-        // The asset endpoint redirects to storage that rejects a GitHub token, so the redirect is
-        // followed without it.
+        // The asset endpoint redirects to storage that rejects the GitHub token, so the redirect
+        // is followed without it.
         var response = client.send(
             request(assetUri, "application/octet-stream", authorized = true),
             HttpResponse.BodyHandlers.ofInputStream(),
