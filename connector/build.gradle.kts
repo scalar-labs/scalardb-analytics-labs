@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import groovy.json.JsonSlurper
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -20,9 +19,9 @@ plugins {
 
 // The connectors distribution for the build host, one per platform, is downloaded from the
 // connectors repository's GitHub release for the pinned version and checked against the digest
-// recorded here. The repository is private, so the download needs a GitHub token. The
-// connectorsArchive Gradle property replaces the release with a package built locally, such as an
-// unreleased build of the connectors repository; it is used as given, without a digest check.
+// recorded here. The connectorsArchive Gradle property replaces the release with a package built
+// locally, such as an unreleased build of the connectors repository; it is used as given, without
+// a digest check.
 val connectorsVersion = libs.versions.scalardb.analytics.connectors.get()
 val hostPlatform = when (
     "${System.getProperty("os.name")}/${System.getProperty("os.arch")}"
@@ -55,64 +54,20 @@ abstract class DownloadGitHubReleaseAsset : DefaultTask() {
     @get:Input
     abstract val sha256: Property<String>
 
-    @get:Internal
-    abstract val token: Property<String>
-
     @get:OutputFile
     abstract val archive: RegularFileProperty
 
     @TaskAction
     fun download() {
-        val token = token.orNull?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw GradleException(
-                "Downloading ${assetName.get()} from the ${repository.get()} release " +
-                    "${tag.get()} needs a GitHub token that can read that repository: set the " +
-                    "githubToken Gradle property or the GITHUB_TOKEN environment variable, or " +
-                    "log in with the gh CLI.",
-            )
+        val assetUri = "https://github.com/${repository.get()}/releases/download/" +
+            "${tag.get()}/${assetName.get()}"
         val client = HttpClient.newBuilder()
-            .followRedirects(HttpClient.Redirect.NEVER)
+            .followRedirects(HttpClient.Redirect.NORMAL)
             .build()
-        fun request(uri: String, accept: String, authorized: Boolean) =
-            HttpRequest.newBuilder(URI.create(uri))
-                .header("Accept", accept)
-                .header("X-GitHub-Api-Version", "2022-11-28")
-                .apply { if (authorized) header("Authorization", "Bearer $token") }
-                .build()
-
-        val releaseUri = "https://api.github.com/repos/${repository.get()}/releases/tags/${tag.get()}"
-        val release = client.send(
-            request(releaseUri, "application/vnd.github+json", authorized = true),
-            HttpResponse.BodyHandlers.ofString(),
-        )
-        if (release.statusCode() != 200) {
-            throw GradleException(
-                "Reading $releaseUri failed with HTTP ${release.statusCode()}; check that the " +
-                    "GitHub token can read ${repository.get()}.",
-            )
-        }
-        @Suppress("UNCHECKED_CAST")
-        val assets = (JsonSlurper().parseText(release.body()) as Map<String, Any?>)["assets"]
-            as List<Map<String, Any?>>
-        val assetUri = assets.firstOrNull { it["name"] == assetName.get() }?.get("url") as String?
-            ?: throw GradleException("The ${tag.get()} release has no asset named ${assetName.get()}.")
-
-        // The asset endpoint redirects to storage that rejects the GitHub token, so the redirect
-        // is followed without it.
-        var response = client.send(
-            request(assetUri, "application/octet-stream", authorized = true),
+        val response = client.send(
+            HttpRequest.newBuilder(URI.create(assetUri)).build(),
             HttpResponse.BodyHandlers.ofInputStream(),
         )
-        if (response.statusCode() in 300..399) {
-            response.body().close()
-            val location = response.headers().firstValue("Location").orElseThrow {
-                GradleException("Downloading ${assetName.get()} redirected without a location.")
-            }
-            response = client.send(
-                request(location, "application/octet-stream", authorized = false),
-                HttpResponse.BodyHandlers.ofInputStream(),
-            )
-        }
         if (response.statusCode() != 200) {
             response.body().close()
             throw GradleException("Downloading ${assetName.get()} failed with HTTP ${response.statusCode()}.")
@@ -154,22 +109,6 @@ val downloadConnectorsDistribution = tasks.register<DownloadGitHubReleaseAsset>(
                     "(${System.getProperty("os.name")}/${System.getProperty("os.arch")}).",
             )
         },
-    )
-    token.set(
-        providers.gradleProperty("githubToken")
-            .orElse(providers.environmentVariable("GITHUB_TOKEN"))
-            .orElse(providers.environmentVariable("GH_TOKEN"))
-            .orElse(
-                provider {
-                    runCatching {
-                        val process = ProcessBuilder("gh", "auth", "token")
-                            .redirectError(ProcessBuilder.Redirect.DISCARD)
-                            .start()
-                        val output = process.inputStream.bufferedReader().readText().trim()
-                        output.takeIf { process.waitFor() == 0 && it.isNotEmpty() }
-                    }.getOrNull()
-                },
-            ),
     )
     archive.set(layout.buildDirectory.file("connectors/$connectorsDistributionName.tgz"))
 }

@@ -13,12 +13,10 @@ To build the application or change it, see [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
 Each [GitHub Release](https://github.com/scalar-labs/scalardb-analytics-labs/releases) carries one
 distribution archive per platform: `osx_arm64`, `linux_amd64`, and `linux_arm64`. An archive runs
-only on its platform. The repository is private, so download it with an authorized `gh` CLI, for
-example:
+only on its platform. Download it from the release page, or from the command line, for example:
 
 ```console
-gh release download v<version> --repo scalar-labs/scalardb-analytics-labs \
-  --pattern 'scalardb-analytics-<version>-<platform>.tar.gz'
+curl -fLO https://github.com/scalar-labs/scalardb-analytics-labs/releases/download/v<version>/scalardb-analytics-<version>-<platform>.tar.gz
 tar -xzf scalardb-analytics-<version>-<platform>.tar.gz
 cd scalardb-analytics-<version>-<platform>
 ```
