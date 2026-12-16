@@ -17,3 +17,11 @@
 .VPHero .tagline {
 	max-width: 720px;
 }
+
+/*
+ * Mermaid sizes a label before the page font has loaded, which can clip the
+ * label's last line. Let the label show past its measured box.
+ */
+.mermaid foreignObject {
+	overflow: visible;
+}

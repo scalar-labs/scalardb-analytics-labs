@@ -55,7 +55,8 @@ The output is abridged and pretty-printed; the CLI prints one line.
 
 ## Next steps
 
-- [Quickstart runbook](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/quickstart/README.md):
-  register PostgreSQL and MySQL sources and join across them.
-- [Agent-loop runbook](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/agent-loop/README.md):
-  have an AI agent build the Semantic Catalog and answer a business question.
+- [Concepts](./concepts.md): what the product is made of and how its parts work together.
+- [Query across sources](../tutorials/cross-source-query.md): register PostgreSQL and MySQL
+  sources and join them.
+- [Answer with the Semantic Catalog](../tutorials/agent-loop.md): have an AI agent build the
+  catalog and answer a business question.

@@ -1,0 +1,130 @@
+# CLI
+
+```text
+scalardb-analytics <command> [options]
+```
+
+## Common behavior
+
+| Item | Behavior |
+| --- | --- |
+| Workspace | `--workspace DIR`, or the `SCALARDB_ANALYTICS_WORKSPACE` environment variable |
+| Output | One versioned JSON envelope per line on standard output |
+| Exit code | `0` success, `1` classified failure (an `error` envelope), `2` invalid usage |
+| Secrets | Passwords come from an environment variable or standard input, never from arguments, and never appear in output |
+| `--file -` | Reads the JSON or SQL input from standard input |
+
+Every envelope names its schema and version:
+
+```json
+{"schema":"scalardb-analytics/error","schemaVersion":"1","executionId":"...","code":"INVALID_QUERY","message":"Only a single read-only SELECT query is allowed."}
+```
+
+## Workspace
+
+### `workspace init`
+
+Creates a workspace and its catalog in a PostgreSQL store.
+
+```sh
+scalardb-analytics workspace init --workspace ./workspace --catalog analytics \
+  --store-jdbc-url jdbc:postgresql://localhost:5432/catalog \
+  --store-user catalog_user --store-password-env CATALOG_PASSWORD
+```
+
+Later commands need the store password in the named variable. The URL must not embed credentials.
+
+### Semantic Catalog settings
+
+Set under `semanticCatalog` in `workspace.json`:
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `languageModel` | none | `{"adapter": "claude" \| "codex" \| "command", "model": ...}`; required by `semantic build` and `semantic translate` |
+| `languages` | `["en"]` | The languages the domain's readers use, as BCP 47 tags |
+| `primaryLanguage` | first of `languages` | The language descriptions are recorded in; fixed once the domain exists |
+| `modelInput` | counts only | Whether row counts and statistics (`countStatistics`) and value samples (`valueSamples`) reach the model |
+| `sampleSize` | `100000` | The most rows a data check reads from a table |
+| `constructionQueryTimeLimitSeconds` | `60` | The time limit of one data-check query |
+
+```json
+"semanticCatalog": {
+  "languageModel": { "adapter": "claude", "model": "claude-sonnet-5-5" },
+  "languages": ["ja", "en"]
+}
+```
+
+## Sources and metadata
+
+| Command | Does |
+| --- | --- |
+| `source register --name N --type postgresql\|mysql --host H --port P --database D --user U (--password-env VAR \| --password-stdin)` | Registers a source and retrieves its table metadata |
+| `source list` | Lists registered sources |
+| `source show NAME` | Shows one source, without its password |
+| `metadata list --source NAME` | Lists namespaces, tables, and columns |
+| `metadata retrieve --source NAME` | Retrieves table metadata again after the source changed |
+
+## Query
+
+```sh
+scalardb-analytics query --workspace ./workspace --sql 'SELECT * FROM warehouse.public.orders LIMIT 10'
+scalardb-analytics query --workspace ./workspace --file query.sql
+echo 'SELECT 1' | scalardb-analytics query --workspace ./workspace --stdin
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--sql`, `--file`, `--stdin` | Exactly one, giving a single read-only `SELECT` |
+| `--time-limit-seconds N` | Stops the query after `N` seconds |
+
+The result carries Arrow types in `fields` and at most 1,000 rows, with `truncated` set when more
+exist. Dates and times are ISO-8601 strings. `Ctrl-C` cancels a running query.
+
+## Semantic Catalog
+
+### Build and review
+
+| Command | Does |
+| --- | --- |
+| `semantic document register FILE [--resource R]` | Registers a document, such as a glossary, for the build to read and cite |
+| `semantic build [--watch]` | Runs the pending build tasks; `--watch` keeps running new ones |
+| `semantic tasks [--task N] [--state S]` | Lists build tasks |
+| `semantic resume N` | Retries a failed build task |
+| `semantic review` | Lists the items awaiting review, with their review material |
+| `semantic present --kind K --fact URN... --context TEXT` | Records that items were presented for judgement |
+| `semantic answer --file FILE` | Submits consent, rejection, or corrections |
+| `semantic select --fact-address URN --fact URN --passed-over URN... --wording TEXT` | Resolves a conflict |
+| `semantic policy check\|set PRESET` | Checks or sets the user policy: `full-auto`, `auto`, or `manual` |
+
+### Read
+
+Reads return the `catalogSnapshot` they read. Pass it as `--snapshot` to keep reading the same
+state, and `--language TAG` to read in another declared language.
+
+| Command | Does |
+| --- | --- |
+| `semantic read [--source S [--namespace N [--table T]]] [--recursive]` | Browses sources and tables with their knowledge |
+| `semantic elements [--kind K] [--term TEXT]` | Finds elements, such as a business term |
+| `semantic knowledge --element URN [--predicate P]` | Reads what is known about an element |
+| `semantic fact URN` | Shows a Fact with its checks, dependencies, and who confirmed it |
+| `semantic feedback --content TEXT --context TEXT` | Registers missing knowledge or a correction |
+| `semantic translate` | Translates texts queued for other languages |
+| `semantic languages` | Shows the domain's languages |
+
+## Error codes
+
+| Code | Cause |
+| --- | --- |
+| `INVALID_WORKSPACE` | No workspace given, or it is not valid |
+| `MISSING_CREDENTIAL` | The store password's variable is not set |
+| `ALREADY_EXISTS` | The catalog already exists in the store |
+| `DATA_SOURCE_UNREACHABLE` | A source cannot be reached with the given settings |
+| `INVALID_QUERY` | The SQL is not a single read-only `SELECT` |
+| `EXECUTION_FAILED` | The query failed, for example on a missing table |
+| `RESOURCE_LIMIT_EXCEEDED` | The query exceeded its time limit |
+| `LANGUAGE_MODEL_NOT_CONFIGURED` | `semantic build` needs `languageModel` |
+| `BUILD_RUN_IN_PROGRESS` | Another process is running the build |
+| `NOT_FOUND`, `INVALID_REQUEST`, `SEMANTIC_CATALOG_REJECTED` | A `semantic` request named something unknown or was refused |
+
+See [`application/README.md`](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/application/README.md#standalone-cli)
+for every option and envelope.

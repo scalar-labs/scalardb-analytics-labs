@@ -1,0 +1,112 @@
+# Query across sources
+
+Register a PostgreSQL and a MySQL source and join them in one query.
+
+```mermaid
+flowchart LR
+  cli[scalardb-analytics] --> store[(catalog-store<br/>PostgreSQL :15432)]
+  cli --> warehouse[(warehouse<br/>PostgreSQL :25432<br/>public.orders)]
+  cli --> crm[(crm<br/>MySQL :13306<br/>crm.customers)]
+```
+
+## Prerequisites
+
+- The CLI from [Getting started](../guide/getting-started.md)
+- Docker with Docker Compose, and ports `15432`, `25432`, and `13306` free
+- The sample files:
+
+```sh
+git clone https://github.com/scalar-labs/scalardb-analytics-labs.git
+cd scalardb-analytics-labs/examples/quickstart
+CLI=<distribution>/bin/scalardb-analytics
+```
+
+## 1. Start the databases
+
+```sh
+docker compose up -d --wait
+```
+
+## 2. Create a workspace
+
+```sh
+export CATALOG_PASSWORD=catalog-password
+"$CLI" workspace init --workspace ./workspace --catalog quickstart \
+  --store-jdbc-url jdbc:postgresql://127.0.0.1:15432/catalog \
+  --store-user catalog --store-password-env CATALOG_PASSWORD
+```
+
+## 3. Register the sources
+
+```sh
+export WAREHOUSE_PASSWORD=warehouse-reader-password
+"$CLI" source register --workspace ./workspace --name warehouse --type postgresql \
+  --host 127.0.0.1 --port 25432 --database warehouse \
+  --user reader --password-env WAREHOUSE_PASSWORD
+
+printf '%s\n' crm-reader-password | "$CLI" source register --workspace ./workspace \
+  --name crm --type mysql --host 127.0.0.1 --port 13306 --database crm \
+  --user reader --password-stdin
+```
+
+The catalog keeps the source passwords, so later commands need only `CATALOG_PASSWORD`.
+
+## 4. Look at the tables
+
+```sh
+"$CLI" metadata list --workspace ./workspace --source crm
+```
+
+A table is `<source>.<namespace>.<table>`. A MySQL database is its namespace:
+
+| Table | Source |
+| --- | --- |
+| `warehouse.public.orders` | PostgreSQL |
+| `crm.crm.customers` | MySQL |
+
+## 5. Query
+
+One source:
+
+```sh
+"$CLI" query --workspace ./workspace \
+  --sql 'SELECT id, ordered_on, status, amount FROM warehouse.public.orders ORDER BY id LIMIT 3'
+```
+
+```json
+{"rows":[[1001,"2026-09-01","shipped",1200],[1002,"2026-09-03","shipped",450],[1003,"2026-09-10","cancelled",300]],"truncated":false,...}
+```
+
+Both sources, from [`queries/revenue-by-region.sql`](https://github.com/scalar-labs/scalardb-analytics-labs/blob/main/examples/quickstart/queries/revenue-by-region.sql):
+
+```sh
+"$CLI" query --workspace ./workspace --file queries/revenue-by-region.sql
+```
+
+```json
+{"rows":[["APAC",2,3400],["EMEA",3,3150]],"truncated":false,...}
+```
+
+## 6. Try a failure
+
+Only a single read-only `SELECT` runs:
+
+```sh
+"$CLI" query --workspace ./workspace --sql 'DELETE FROM warehouse.public.orders'
+```
+
+```json
+{"schema":"scalardb-analytics/error","schemaVersion":"1","executionId":"...","code":"INVALID_QUERY","message":"Only a single read-only SELECT query is allowed."}
+```
+
+## 7. Clean up
+
+```sh
+docker compose down -v
+rm -rf workspace
+```
+
+## Next
+
+[Answer with the Semantic Catalog](./agent-loop.md) adds the knowledge an AI agent needs to answer a
+business question correctly.
