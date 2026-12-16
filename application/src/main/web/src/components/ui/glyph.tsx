@@ -4,11 +4,11 @@ import { cn } from "@/lib/utils";
 export type KnowledgeState = "machine" | "human" | "review" | "conflict" | "missing";
 
 export const STATE_COLOR: Record<KnowledgeState, string> = {
-  machine: "text-accent",
+  machine: "text-primary",
   human: "text-person",
   review: "text-awaiting",
   conflict: "text-conflict",
-  missing: "text-muted",
+  missing: "text-muted-foreground",
 };
 
 /**
@@ -80,7 +80,7 @@ export function BuildIndicator({ running }: { running: boolean }) {
           strokeWidth="1.5"
           strokeDasharray="9 26"
           strokeLinecap="round"
-          className="origin-center animate-spin text-accent [animation-duration:1.6s] [transform-box:fill-box] motion-reduce:animate-none"
+          className="origin-center animate-spin text-primary [animation-duration:1.6s] [transform-box:fill-box] motion-reduce:animate-none"
         />
       )}
     </svg>

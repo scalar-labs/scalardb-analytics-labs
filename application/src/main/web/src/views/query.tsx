@@ -2,10 +2,17 @@ import { useMutation } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { useState } from "react";
 import { Failure, PageHead } from "@/components/page";
-import { Alert } from "@/components/ui/alert";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody } from "@/components/ui/card";
-import { Table, Td, Th } from "@/components/ui/table";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type QueryResult } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -19,8 +26,8 @@ export function QueryView() {
   return (
     <>
       <PageHead title={t("nav.query")} lead={t("query.lead")} />
-      <Card>
-        <CardBody>
+      <Card className="mb-4">
+        <CardContent>
           <Textarea
             rows={6}
             aria-label="SQL"
@@ -37,42 +44,47 @@ export function QueryView() {
               <Play />
               {t("query.run")}
             </Button>
-            <span className="text-xs text-muted">{t("query.hint")}</span>
+            <span className="text-xs text-muted-foreground">{t("query.hint")}</span>
           </div>
-        </CardBody>
+        </CardContent>
       </Card>
       {run.error && <Failure error={run.error} />}
       {run.data && (
-        <Card className="overflow-auto">
+        <Card className="mb-4">
           <Table>
-            <thead>
-              <tr>
+            <TableHeader>
+              <TableRow>
                 {run.data.fields.map((field) => (
-                  <Th key={field.name}>
+                  <TableHead key={field.name}>
                     <span className="font-mono text-ink-2">{field.name}</span>{" "}
                     <span className="font-mono font-normal text-faint">{field.type}</span>
-                  </Th>
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {run.data.rows.map((row, rowIndex) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: result rows have no identity
-                <tr key={rowIndex}>
+                <TableRow key={rowIndex}>
                   {row.map((value, columnIndex) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: result cells have no identity
-                    <Td key={columnIndex} className="font-mono text-[13px] whitespace-pre-wrap">
+                    <TableCell
+                      // biome-ignore lint/suspicious/noArrayIndexKey: result cells have no identity
+                      key={columnIndex}
+                      className="font-mono text-[13px] whitespace-pre-wrap"
+                    >
                       {valueText(value)}
-                    </Td>
+                    </TableCell>
                   ))}
-                </tr>
+                </TableRow>
               ))}
-            </tbody>
+            </TableBody>
           </Table>
           {run.data.truncated && (
-            <div className="px-[18px] pb-2">
-              <Alert>{t("query.truncated")}</Alert>
-            </div>
+            <CardContent className="pt-0 pb-2">
+              <Alert>
+                <AlertDescription>{t("query.truncated")}</AlertDescription>
+              </Alert>
+            </CardContent>
           )}
         </Card>
       )}

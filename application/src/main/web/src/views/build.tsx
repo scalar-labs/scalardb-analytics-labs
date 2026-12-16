@@ -2,9 +2,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Play, RotateCcw, Square } from "lucide-react";
 import { Details, Failure, Loading, PageHead } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { BuildIndicator } from "@/components/ui/glyph";
-import { Table, Td, Th } from "@/components/ui/table";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { api, type BuildTask } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { useBuild, useTasks } from "@/lib/queries";
@@ -20,7 +27,11 @@ function TaskStatus({ state }: { state: TaskState }) {
     <span
       className={cn(
         "inline-flex items-center gap-1.5 text-xs whitespace-nowrap",
-        state === "failed" ? "text-danger" : state === "running" ? "text-accent" : "text-muted",
+        state === "failed"
+          ? "text-destructive"
+          : state === "running"
+            ? "text-primary"
+            : "text-muted-foreground",
       )}
     >
       <TaskMark state={state} />
@@ -111,22 +122,21 @@ export function BuildView() {
   return (
     <>
       <PageHead title={t("nav.build")} lead={t("build.lead")} />
-      <Card>
-        <CardTitle
-          aside={
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>{t("build.watch")}</CardTitle>
+          <CardAction>
             <span className="flex items-center gap-2 text-[13px]">
               <BuildIndicator running={build.data?.running ?? false} />
-              <span className="text-ink">
+              <span className="text-foreground">
                 {build.data?.running ? t("build.running") : t("build.stopped")}
               </span>
             </span>
-          }
-        >
-          {t("build.watch")}
-        </CardTitle>
-        <CardBody className="flex items-center gap-3">
+          </CardAction>
+        </CardHeader>
+        <CardContent className="flex items-center gap-3">
           {build.data?.running ? (
-            <Button variant="danger" onClick={() => stop.mutate()} disabled={stop.isPending}>
+            <Button variant="destructive" onClick={() => stop.mutate()} disabled={stop.isPending}>
               <Square />
               {t("build.stop")}
             </Button>
@@ -143,7 +153,9 @@ export function BuildView() {
                 <span
                   className={cn(
                     "font-mono text-[22px] leading-none",
-                    state === "failed" && (counts[state] ?? 0) > 0 ? "text-danger" : "text-ink",
+                    state === "failed" && (counts[state] ?? 0) > 0
+                      ? "text-destructive"
+                      : "text-foreground",
                   )}
                 >
                   {counts[state] ?? 0}
@@ -151,9 +163,9 @@ export function BuildView() {
               </span>
             ))}
           </div>
-        </CardBody>
+        </CardContent>
         {((start.error ?? stop.error) || errors.length > 0) && (
-          <div className="px-[18px] pb-3">
+          <CardContent className="pt-0 pb-3">
             {(start.error ?? stop.error) && <Failure error={start.error ?? stop.error} />}
             {errors.slice(-1).map((error) => (
               <Failure
@@ -161,13 +173,15 @@ export function BuildView() {
                 error={new Error(`${String(error.code)}: ${String(error.message)}`)}
               />
             ))}
-          </div>
+          </CardContent>
         )}
       </Card>
-      <Card>
-        <CardTitle>{t("build.output")}</CardTitle>
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>{t("build.output")}</CardTitle>
+        </CardHeader>
         {recent.length === 0 ? (
-          <p className="m-0 px-[18px] py-4 text-muted">{t("build.noOutput")}</p>
+          <p className="m-0 px-[18px] py-4 text-muted-foreground">{t("build.noOutput")}</p>
         ) : (
           <ul className="m-0 list-none divide-y divide-line-soft p-0">
             {recent.map((event) => {
@@ -177,11 +191,15 @@ export function BuildView() {
                   <span className="w-20">
                     <TaskStatus state={task.status.state} />
                   </span>
-                  <span className="w-12 font-mono text-xs text-muted">#{task.number}</span>
+                  <span className="w-12 font-mono text-xs text-muted-foreground">
+                    #{task.number}
+                  </span>
                   <span className="font-mono text-[13px]">{workLabel(task.work)}</span>
-                  <span className="ml-auto text-xs text-muted">
+                  <span className="ml-auto text-xs text-muted-foreground">
                     {t("build.awaiting")}{" "}
-                    <span className="font-mono text-ink">{String(event.awaitingReview)}</span>
+                    <span className="font-mono text-foreground">
+                      {String(event.awaitingReview)}
+                    </span>
                   </span>
                 </li>
               );
@@ -189,49 +207,54 @@ export function BuildView() {
           </ul>
         )}
       </Card>
-      <Card>
-        <CardTitle aside={list.length}>{t("build.tasks")}</CardTitle>
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>{t("build.tasks")}</CardTitle>
+          <CardAction>{list.length}</CardAction>
+        </CardHeader>
         {tasks.error && (
-          <div className="px-[18px]">
+          <CardContent className="py-0">
             <Failure error={tasks.error} />
-          </div>
+          </CardContent>
         )}
         {!tasks.data ? (
-          <div className="px-[18px] py-4">
+          <CardContent>
             <Loading />
-          </div>
+          </CardContent>
         ) : (
           <Table>
-            <thead>
-              <tr>
-                <Th className="w-16">#</Th>
-                <Th>{t("build.work")}</Th>
-                <Th className="w-28">{t("build.state")}</Th>
-                <Th />
-              </tr>
-            </thead>
-            <tbody>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-16">#</TableHead>
+                <TableHead>{t("build.work")}</TableHead>
+                <TableHead className="w-28">{t("build.state")}</TableHead>
+                <TableHead />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {list.slice(0, 300).map((task) => (
-                <tr key={task.number}>
-                  <Td className="font-mono text-xs text-muted">{task.number}</Td>
-                  <Td>
+                <TableRow key={task.number}>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {task.number}
+                  </TableCell>
+                  <TableCell>
                     <span className="font-mono text-[13px]">{workLabel(task.work)}</span>
                     {task.status.state === "failed" && (
-                      <div className="mt-1 text-xs leading-[1.7] text-danger">
+                      <div className="mt-1 text-xs leading-[1.7] text-destructive">
                         {task.status.reason}
                       </div>
                     )}
-                  </Td>
-                  <Td>
+                  </TableCell>
+                  <TableCell>
                     <TaskStatus state={task.status.state} />
-                  </Td>
-                  <Td className="text-right">
+                  </TableCell>
+                  <TableCell className="text-right">
                     {task.status.state === "failed" && <Resume task={task.number} />}
                     <Details value={task} />
-                  </Td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
+            </TableBody>
           </Table>
         )}
       </Card>

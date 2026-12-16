@@ -14,12 +14,12 @@ function inline(text: string): ReactNode[] {
       token.startsWith("`") ? (
         <code
           key={index}
-          className="rounded border border-line-soft bg-shell px-1 font-mono text-[12px] break-all text-ink-2"
+          className="rounded border border-line-soft bg-background px-1 font-mono text-[12px] break-all text-ink-2"
         >
           {token.slice(1, -1)}
         </code>
       ) : (
-        <strong key={index} className="font-semibold text-ink">
+        <strong key={index} className="font-semibold text-foreground">
           {token.slice(2, -2)}
         </strong>
       ),
@@ -64,14 +64,14 @@ export function Markdown({ text }: { text: string }) {
       blocks.push(
         <pre
           key={key}
-          className="mb-2.5 overflow-auto rounded-md border border-line-soft bg-shell p-2.5 font-mono text-[12px] leading-relaxed text-ink-2"
+          className="mb-2.5 overflow-auto rounded-md border border-line-soft bg-background p-2.5 font-mono text-[12px] leading-relaxed text-ink-2"
         >
           {code.join("\n")}
         </pre>,
       );
     } else if (/^#{1,6}\s/.test(line)) {
       blocks.push(
-        <div key={key} className="mt-3 mb-1.5 font-semibold text-ink">
+        <div key={key} className="mt-3 mb-1.5 font-semibold text-foreground">
           {inline(line.replace(/^#+\s*/, ""))}
         </div>,
       );
@@ -93,7 +93,7 @@ export function Markdown({ text }: { text: string }) {
                       <th
                         // biome-ignore lint/suspicious/noArrayIndexKey: cells of a rendered text
                         key={cellIndex}
-                        className="border-b border-line px-2 py-1 text-left font-medium text-muted"
+                        className="border-b border-border px-2 py-1 text-left font-medium text-muted-foreground"
                       >
                         {inline(cell)}
                       </th>

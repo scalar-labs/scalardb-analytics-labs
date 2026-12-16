@@ -91,38 +91,38 @@ function Header() {
   const states = tasks.data?.tasks.map((task) => task.status.state) ?? [];
   const pending = review.data ? distinctItems(review.data.groups).length : null;
   return (
-    <header className="col-span-full flex items-center border-b border-line px-5">
+    <header className="col-span-full flex items-center border-b border-border px-5">
       <a
         href={href("home")}
         className="text-[15px] tracking-[-0.01em] whitespace-nowrap text-[#c9ced5] no-underline"
       >
-        <b className="font-semibold text-ink">ScalarDB</b> Analytics Labs
+        <b className="font-semibold text-foreground">ScalarDB</b> Analytics Labs
       </a>
-      <span className="mx-[18px] h-5 w-px bg-line" aria-hidden="true" />
+      <span className="mx-[18px] h-5 w-px bg-border" aria-hidden="true" />
       <div className="flex min-w-0 items-baseline gap-2">
-        <span className="text-xs text-muted">{t("header.domain")}</span>
+        <span className="text-xs text-muted-foreground">{t("header.domain")}</span>
         <span className="truncate text-[15px] font-semibold">{domain}</span>
       </div>
       <div className="ml-auto flex items-center gap-[22px] text-[13px]">
         <a
           href={href("build")}
-          className="flex items-center gap-2 whitespace-nowrap text-muted no-underline"
+          className="flex items-center gap-2 whitespace-nowrap text-muted-foreground no-underline"
         >
           <BuildIndicator running={running} />
-          <strong className="font-medium text-ink">
+          <strong className="font-medium text-foreground">
             {running ? t("build.running") : t("build.stopped")}
           </strong>
           {tasks.data && (
             <>
               <span>
                 {t("header.succeeded")}{" "}
-                <span className="font-mono text-ink">
+                <span className="font-mono text-foreground">
                   {states.filter((state) => state === "succeeded").length}
                 </span>
               </span>
               <span>
                 {t("header.failed")}{" "}
-                <span className="font-mono text-danger">
+                <span className="font-mono text-destructive">
                   {states.filter((state) => state === "failed").length}
                 </span>
               </span>
@@ -149,13 +149,13 @@ function Navigation({ current }: { current: View }) {
   const pending = review.data ? distinctItems(review.data.groups).length : 0;
   const snapshot = review.data?.catalogSnapshot.split(":").at(-1);
   return (
-    <nav className="flex min-h-0 flex-col gap-0.5 overflow-auto border-r border-line px-3 pt-4 pb-1">
+    <nav className="flex min-h-0 flex-col gap-0.5 overflow-auto border-r border-border px-3 pt-4 pb-1">
       {NAVIGATION.map(({ view, icon }) => (
         <a
           key={view}
           href={href(view)}
           aria-current={current === view ? "page" : undefined}
-          className="relative flex h-9 items-center gap-[11px] rounded-md px-2.5 text-muted no-underline hover:bg-white/[0.03] hover:text-ink aria-[current=page]:bg-panel aria-[current=page]:font-medium aria-[current=page]:text-ink aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-r-sm aria-[current=page]:before:bg-accent aria-[current=page]:before:content-['']"
+          className="relative flex h-9 items-center gap-[11px] rounded-md px-2.5 text-muted-foreground no-underline hover:bg-white/[0.03] hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:before:absolute aria-[current=page]:before:inset-y-2 aria-[current=page]:before:left-0 aria-[current=page]:before:w-0.5 aria-[current=page]:before:rounded-r-sm aria-[current=page]:before:bg-primary aria-[current=page]:before:content-['']"
         >
           {icon}
           {t(`nav.${view}`)}
@@ -190,7 +190,7 @@ function Navigation({ current }: { current: View }) {
         ))}
       </ul>
       {snapshot && (
-        <div className="border-t border-line-soft px-2.5 pt-3.5 pb-1 text-xs leading-[1.7] text-muted">
+        <div className="border-t border-line-soft px-2.5 pt-3.5 pb-1 text-xs leading-[1.7] text-muted-foreground">
           {t("common.snapshot")}
           <br />
           <span className="font-mono text-ink-2">snapshot {snapshot}</span>

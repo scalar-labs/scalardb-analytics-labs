@@ -1,10 +1,17 @@
 import { Fragment, useState } from "react";
 import { Evidence, KnowledgeValue, StateBadge, useToggle } from "@/components/knowledge";
 import { Failure, Loading, PageHead } from "@/components/page";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
 import { Glyph } from "@/components/ui/glyph";
-import { Table, Td, Th } from "@/components/ui/table";
-import { Input } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { AtAddress, ElementKnowledge, RootLevel, TableLevel } from "@/lib/api";
 import { predicateName, t } from "@/lib/i18n";
 import { useCatalog } from "@/lib/queries";
@@ -12,7 +19,7 @@ import { href } from "@/lib/route";
 import { cn, elementLabel, shortUrn } from "@/lib/utils";
 
 const TREE_ITEM =
-  "relative flex items-center gap-2 rounded-[5px] px-3 py-1.5 text-muted no-underline hover:bg-white/[0.025] hover:text-ink aria-[current=true]:bg-raised aria-[current=true]:text-ink aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-sm aria-[current=true]:before:bg-accent aria-[current=true]:before:content-['']";
+  "relative flex items-center gap-2 rounded-[5px] px-3 py-1.5 text-muted-foreground no-underline hover:bg-white/[0.025] hover:text-foreground aria-[current=true]:bg-raised aria-[current=true]:text-foreground aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-sm aria-[current=true]:before:bg-primary aria-[current=true]:before:content-['']";
 
 function revisionOf(address: AtAddress) {
   return address.knowledge.status === "selected" ? address.knowledge.fact.revision : null;
@@ -38,7 +45,7 @@ function Rule({ address }: { address: AtAddress }) {
           type="button"
           onClick={toggle}
           aria-expanded={open}
-          className="col-span-2 cursor-pointer justify-self-start text-xs text-accent hover:underline"
+          className="col-span-2 cursor-pointer justify-self-start text-xs text-primary hover:underline"
         >
           {t("catalog.evidence")}
         </button>
@@ -54,7 +61,7 @@ function Rule({ address }: { address: AtAddress }) {
 
 function ElementRules({ element, label }: { element: ElementKnowledge; label?: string }) {
   return (
-    <div className="border-t border-line first:border-t-0">
+    <div className="border-t border-border first:border-t-0">
       {label !== "" && (
         <div className="border-b border-line-soft bg-white/[0.015] px-[18px] py-2 font-mono text-xs text-ink-2">
           {label ?? shortUrn(element.element.element)}
@@ -81,30 +88,32 @@ function FieldRows({ field }: { field: ElementKnowledge }) {
         const revision = revisionOf(address);
         return (
           <Fragment key={address.factAddress}>
-            <tr
+            <TableRow
               className={cn(revision && "cursor-pointer hover:bg-white/[0.022]")}
               onClick={() =>
                 revision && setOpen(open === address.factAddress ? null : address.factAddress)
               }
             >
-              <Td className={cn("font-mono text-[13px]", index > 0 && "border-t-transparent")}>
+              <TableCell
+                className={cn("font-mono text-[13px]", index > 0 && "border-t-transparent")}
+              >
                 {index === 0 ? name : ""}
-              </Td>
-              <Td>{predicateName(address.predicate)}</Td>
-              <Td className="text-prose">
+              </TableCell>
+              <TableCell>{predicateName(address.predicate)}</TableCell>
+              <TableCell className="text-prose">
                 <KnowledgeValue knowledge={address.knowledge} />
-              </Td>
-              <Td className="whitespace-nowrap">
+              </TableCell>
+              <TableCell className="whitespace-nowrap">
                 <StateBadge knowledge={address.knowledge} />
-              </Td>
-            </tr>
+              </TableCell>
+            </TableRow>
             {open === address.factAddress && revision && (
-              <tr>
-                <td />
-                <td colSpan={3} className="px-[18px] pb-3">
+              <TableRow>
+                <TableCell className="border-t-0 p-0" />
+                <TableCell colSpan={3} className="border-t-0 pt-0 pb-3">
                   <Evidence revision={revision} />
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             )}
           </Fragment>
         );
@@ -118,54 +127,61 @@ function TableDetail({ table }: { table: TableLevel }) {
   if (!unit) return null;
   return (
     <>
-      <Card>
-        <CardTitle
-          aside={
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>
+            <span className="font-mono">{table.canonical}</span>
+          </CardTitle>
+          <CardAction>
             <span className="flex items-center gap-4">
               <span className="flex items-center gap-1.5">
                 <Glyph state="machine" />
-                <span className="font-mono text-ink">{table.counts.confirmed}</span>
+                <span className="font-mono text-foreground">{table.counts.confirmed}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <Glyph state="review" />
-                <span className="font-mono text-ink">{table.counts.awaitingReview}</span>
+                <span className="font-mono text-foreground">{table.counts.awaitingReview}</span>
               </span>
               <span className="flex items-center gap-1.5">
                 <Glyph state="missing" />
-                <span className="font-mono text-ink">{table.counts.missingCorePredicates}</span>
+                <span className="font-mono text-foreground">
+                  {table.counts.missingCorePredicates}
+                </span>
               </span>
             </span>
-          }
-        >
-          <span className="font-mono">{table.canonical}</span>
-        </CardTitle>
+          </CardAction>
+        </CardHeader>
         <div>
           <ElementRules element={unit.dataset} label="" />
         </div>
       </Card>
       {unit.fields.length > 0 && (
-        <Card>
-          <CardTitle>{t("catalog.columns")}</CardTitle>
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>{t("catalog.columns")}</CardTitle>
+          </CardHeader>
           <Table>
-            <thead>
-              <tr>
-                <Th className="w-44">{t("catalog.column")}</Th>
-                <Th>{t("catalog.item")}</Th>
-                <Th>{t("catalog.content")}</Th>
-                <Th className="w-32">{t("catalog.state")}</Th>
-              </tr>
-            </thead>
-            <tbody>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-44">{t("catalog.column")}</TableHead>
+                <TableHead>{t("catalog.item")}</TableHead>
+                <TableHead>{t("catalog.content")}</TableHead>
+                <TableHead className="w-32">{t("catalog.state")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {unit.fields.map((field) => (
                 <FieldRows key={field.element.element} field={field} />
               ))}
-            </tbody>
+            </TableBody>
           </Table>
         </Card>
       )}
       {unit.measures.length > 0 && (
-        <Card>
-          <CardTitle>{t("catalog.measures")}</CardTitle>
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>{t("catalog.measures")}</CardTitle>
+          </CardHeader>
           <div>
             {unit.measures.map((measure) => (
               <ElementRules key={measure.element.element} element={measure} />
@@ -174,8 +190,10 @@ function TableDetail({ table }: { table: TableLevel }) {
         </Card>
       )}
       {unit.correspondences.length > 0 && (
-        <Card>
-          <CardTitle>{t("catalog.correspondences")}</CardTitle>
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>{t("catalog.correspondences")}</CardTitle>
+          </CardHeader>
           <div>
             {unit.correspondences.map((correspondence) => (
               <ElementRules
@@ -194,52 +212,56 @@ function TableDetail({ table }: { table: TableLevel }) {
 function Overview({ root }: { root: RootLevel }) {
   return (
     <>
-      <Card>
-        <CardTitle>{t("catalog.overview")}</CardTitle>
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>{t("catalog.overview")}</CardTitle>
+        </CardHeader>
         <Table>
-          <thead>
-            <tr>
-              <Th>{t("catalog.table")}</Th>
-              <Th className="text-right">{t("home.confirmed")}</Th>
-              <Th className="text-right">{t("state.review")}</Th>
-              <Th className="text-right">{t("state.missing")}</Th>
-            </tr>
-          </thead>
-          <tbody>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("catalog.table")}</TableHead>
+              <TableHead className="text-right">{t("home.confirmed")}</TableHead>
+              <TableHead className="text-right">{t("state.review")}</TableHead>
+              <TableHead className="text-right">{t("state.missing")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {root.dataSources.flatMap((source) =>
               source.namespaces.flatMap((namespace) =>
                 namespace.tables.map((table) => (
-                  <tr key={table.canonical} className="hover:bg-white/[0.022]">
-                    <Td>
+                  <TableRow key={table.canonical} className="hover:bg-white/[0.022]">
+                    <TableCell>
                       <a
-                        className="font-mono text-[13px] no-underline hover:text-accent"
+                        className="font-mono text-[13px] no-underline hover:text-primary"
                         href={href("catalog", { table: table.canonical })}
                       >
                         {table.canonical}
                       </a>
-                    </Td>
-                    <Td className="text-right font-mono">{table.counts.confirmed}</Td>
-                    <Td
+                    </TableCell>
+                    <TableCell className="text-right font-mono">{table.counts.confirmed}</TableCell>
+                    <TableCell
                       className={cn(
                         "text-right font-mono",
                         table.counts.awaitingReview > 0 && "text-awaiting",
                       )}
                     >
                       {table.counts.awaitingReview}
-                    </Td>
-                    <Td className="text-right font-mono text-muted">
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-muted-foreground">
                       {table.counts.missingCorePredicates}
-                    </Td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 )),
               ),
             )}
-          </tbody>
+          </TableBody>
         </Table>
       </Card>
       {root.domainWide.length > 0 && (
-        <Card>
-          <CardTitle>{t("catalog.domainWide")}</CardTitle>
+        <Card className="mb-4">
+          <CardHeader>
+            <CardTitle>{t("catalog.domainWide")}</CardTitle>
+          </CardHeader>
           <div>
             {root.domainWide.map((element) => (
               <ElementRules
@@ -281,7 +303,7 @@ export function CatalogView({ params }: { params: Record<string, string> }) {
         title={t("nav.catalog")}
         lead={t("catalog.lead")}
         aside={
-          <span className="font-mono text-xs text-muted">
+          <span className="font-mono text-xs text-muted-foreground">
             snapshot {catalog.data.catalogSnapshot.split(":").at(-1)}
           </span>
         }
@@ -289,7 +311,7 @@ export function CatalogView({ params }: { params: Record<string, string> }) {
       <div className="grid grid-cols-[232px_minmax(0,1fr)] items-start gap-6">
         <nav
           aria-label={t("nav.catalog")}
-          className="sticky top-0 rounded-md border border-line bg-panel p-1.5"
+          className="sticky top-0 rounded-md border border-border bg-card p-1.5"
         >
           <Input
             value={filter}
@@ -311,7 +333,7 @@ export function CatalogView({ params }: { params: Record<string, string> }) {
                 if (shown.length === 0) return null;
                 return (
                   <div key={namespace.namespace}>
-                    <div className="py-0.5 pl-3 font-mono text-xs text-muted">
+                    <div className="py-0.5 pl-3 font-mono text-xs text-muted-foreground">
                       {namespace.namespace}
                     </div>
                     {shown.map((table) => (

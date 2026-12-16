@@ -84,11 +84,11 @@ function OperationView({ operation }: { operation: Operation }) {
   return (
     <details
       className={cn(
-        "group rounded-md border border-line bg-shell",
-        operation.failed && "border-danger/40",
+        "group rounded-md border border-border bg-background",
+        operation.failed && "border-destructive/40",
       )}
     >
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-[7px] text-xs text-muted [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-[7px] text-xs text-muted-foreground [&::-webkit-details-marker]:hidden">
         <svg
           width="10"
           height="10"
@@ -101,7 +101,7 @@ function OperationView({ operation }: { operation: Operation }) {
         <code
           className={cn(
             "min-w-0 truncate font-mono text-xs text-[#b8bfc8]",
-            operation.failed && "text-danger",
+            operation.failed && "text-destructive",
           )}
         >
           {operation.command}
@@ -110,7 +110,7 @@ function OperationView({ operation }: { operation: Operation }) {
           <Loader2 className="ml-auto size-3 shrink-0 animate-spin" />
         )}
       </summary>
-      <pre className="m-0 max-h-60 overflow-auto border-t border-line-soft py-2 pr-2.5 pl-[30px] font-mono text-xs break-all whitespace-pre-wrap text-muted">
+      <pre className="m-0 max-h-60 overflow-auto border-t border-line-soft py-2 pr-2.5 pl-[30px] font-mono text-xs break-all whitespace-pre-wrap text-muted-foreground">
         {operation.output ?? "…"}
       </pre>
     </details>
@@ -243,12 +243,12 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
   return (
     <aside
       aria-label={t("chat.title")}
-      className="flex min-h-0 flex-col border-l border-line bg-panel"
+      className="flex min-h-0 flex-col border-l border-border bg-card"
     >
-      <div className="flex items-center gap-2.5 border-b border-line py-2.5 pr-2.5 pl-[18px]">
+      <div className="flex items-center gap-2.5 border-b border-border py-2.5 pr-2.5 pl-[18px]">
         <h2 className="m-0 text-[15px] font-semibold">{t("chat.title")}</h2>
         {agent && (
-          <span className="ml-auto flex items-center gap-1.5 truncate text-xs text-muted">
+          <span className="ml-auto flex items-center gap-1.5 truncate text-xs text-muted-foreground">
             <i className="inline-block size-1.5 rounded-full bg-person" />
             {Object.values(agent).join(" ")}
           </span>
@@ -269,9 +269,11 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
         className="flex flex-1 flex-col gap-3.5 overflow-auto px-[18px] pt-[18px] pb-2 text-sm leading-[1.85]"
       >
         {!agent ? (
-          <p className="m-0 text-muted">{t("chat.none")}</p>
+          <p className="m-0 text-muted-foreground">{t("chat.none")}</p>
         ) : entries.length === 0 ? (
-          <p className="m-0 mt-8 text-center text-balance text-muted">{t("chat.empty")}</p>
+          <p className="m-0 mt-8 text-center text-balance text-muted-foreground">
+            {t("chat.empty")}
+          </p>
         ) : (
           blocks(entries).map((block) => {
             switch (block.kind) {
@@ -293,7 +295,7 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
               case "operations":
                 return (
                   <div key={block.key} className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted">
+                    <span className="text-xs text-muted-foreground">
                       {t("chat.operations", { n: block.operations.length })}
                     </span>
                     {block.operations.map((operation) => (
@@ -313,7 +315,7 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
                   >
                     <Glyph state="review" className="mt-[7px]" />
                     <span>
-                      <span className="block leading-[1.7] text-ink">
+                      <span className="block leading-[1.7] text-foreground">
                         {t("chat.presented", { n: block.presentation })}
                       </span>
                       <span className="mt-1 block text-[13px] text-awaiting">
@@ -328,7 +330,7 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
                     key={block.key}
                     className={cn(
                       "text-xs",
-                      block.outcome === "failed" ? "text-danger" : "text-muted",
+                      block.outcome === "failed" ? "text-destructive" : "text-muted-foreground",
                     )}
                   >
                     {block.outcome === "failed" ? t("chat.failed") : t("chat.cancelled")}
@@ -343,16 +345,16 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
           })
         )}
         {running && (
-          <div className="flex items-center gap-2 text-xs text-muted">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Loader2 className="size-3 animate-spin" />
             {t("chat.running")}
           </div>
         )}
       </div>
       {agent && (
-        <form onSubmit={submit} className="border-t border-line px-3.5 pt-3 pb-3.5">
+        <form onSubmit={submit} className="border-t border-border px-3.5 pt-3 pb-3.5">
           {error !== null && <Failure error={error} />}
-          <div className="rounded-md border border-line bg-shell px-3 py-2.5 focus-within:border-[#3d4f66] focus-within:shadow-[0_0_0_2px_rgb(91_155_224/0.25)]">
+          <div className="rounded-md border border-border bg-background px-3 py-2.5 focus-within:border-[#3d4f66] focus-within:shadow-[0_0_0_2px_rgb(91_155_224/0.25)]">
             <textarea
               rows={2}
               value={text}
@@ -362,9 +364,9 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
               }}
               aria-label={t("chat.placeholder")}
               placeholder={t("chat.placeholder")}
-              className="w-full resize-none border-0 bg-transparent text-sm leading-[1.7] text-ink outline-none placeholder:text-faint focus-visible:outline-none"
+              className="w-full resize-none border-0 bg-transparent text-sm leading-[1.7] text-foreground outline-none placeholder:text-faint focus-visible:outline-none"
             />
-            <div className="mt-1 flex items-center gap-2 text-xs text-muted">
+            <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
               <span>{t("chat.hint")}</span>
               {running && (
                 <Button

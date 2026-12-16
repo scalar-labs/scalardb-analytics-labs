@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 /* Graphite: Inter for Latin, Noto Sans JP (sliced by unicode-range) for Japanese, JetBrains Mono for
    numbers and URNs. Only the weights the UI uses. */
@@ -11,33 +12,77 @@
 @import "@fontsource/jetbrains-mono/latin-400.css";
 @import "@fontsource/jetbrains-mono/latin-500.css";
 
+/* shadcn/ui's semantic tokens, set to the Graphite palette. The UI is dark only. */
+:root {
+  --radius: 0.375rem;
+  --background: #16191e;
+  --foreground: #e4e7eb;
+  --card: #1d2127;
+  --card-foreground: #e4e7eb;
+  --popover: #1d2127;
+  --popover-foreground: #e4e7eb;
+  --primary: #5b9be0;
+  --primary-foreground: #0d1824;
+  --secondary: #232830;
+  --secondary-foreground: #e4e7eb;
+  --muted: #232830;
+  --muted-foreground: #8b939e;
+  --accent: #232830;
+  --accent-foreground: #e4e7eb;
+  --destructive: #e07b6b;
+  --border: #2c323a;
+  --input: #2c323a;
+  --ring: #5b9be0;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* Graphite's own tokens, for what shadcn/ui has no name for. */
 @theme {
   --font-sans: "Inter", "Noto Sans JP", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  /* Surfaces: the shell behind everything, panels on it, and raised or tinted areas inside. */
-  --color-shell: #16191e;
-  --color-panel: #1d2127;
+  /* Surfaces inside a card: raised, tinted, and sunken areas, and the faint divider. */
   --color-raised: #232830;
   --color-tint: #1f2833;
   --color-well: #1a1e24;
-  --color-line: #2c323a;
   --color-line-soft: #252a31;
 
-  /* Text: headings and values, Japanese prose (a step lower on dark), secondary, and faint. */
-  --color-ink: #e4e7eb;
+  /* Text beyond foreground and muted-foreground: emphasis, Japanese prose (a step lower on dark),
+     secondary, and faint. */
   --color-bright: #eef1f4;
   --color-prose: #d3d8de;
   --color-ink-2: #aeb5be;
-  --color-muted: #8b939e;
   --color-faint: #6b737d;
 
-  /* Action and the AI; confirmed by a person; awaiting judgement; conflict; failure. */
-  --color-accent: #5b9be0;
+  /* Knowledge states: confirmed by a person, awaiting judgement, conflict. The AI's state uses
+     primary. */
   --color-person: #6cc28a;
   --color-awaiting: #e2a64b;
   --color-conflict: #c48be0;
-  --color-danger: #e07b6b;
 }
 
 @layer base {
@@ -47,7 +92,7 @@
     height: 100%;
   }
   body {
-    @apply bg-shell font-sans text-[14px] leading-[1.65] text-ink antialiased;
+    @apply bg-background font-sans text-[14px] leading-[1.65] text-foreground antialiased;
     font-feature-settings:
       "tnum" 1,
       "cv11" 1;
@@ -60,7 +105,7 @@
     background: rgb(91 155 224 / 0.35);
   }
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
   * {
@@ -74,7 +119,7 @@
     @apply max-w-[44em] text-[15px] leading-[1.9] text-prose;
   }
   .prose-jp strong {
-    @apply font-semibold text-ink;
+    @apply font-semibold text-foreground;
   }
   /* A list whose items start with a short rule instead of a bullet. */
   .dash-list > li {
@@ -84,6 +129,6 @@
     @apply mt-2;
   }
   .dash-list > li::before {
-    @apply absolute top-[0.95em] left-0 h-px w-[5px] bg-muted content-[''];
+    @apply absolute top-[0.95em] left-0 h-px w-[5px] bg-muted-foreground content-[''];
   }
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Failure, Loading, PageHead } from "@/components/page";
-import { Card, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
 import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
 import type { ElementKnowledge, ReviewItem, RootLevel, TableLevel } from "@/lib/api";
 import { predicateName, suggestionName, t } from "@/lib/i18n";
@@ -65,8 +65,8 @@ function Count({
   awaiting?: boolean;
 }) {
   return (
-    <div className="border-l border-line px-6 pt-5 pb-[22px] first:border-l-0">
-      <div className="flex items-center gap-2 text-[13px] text-muted">
+    <div className="border-l border-border px-6 pt-5 pb-[22px] first:border-l-0">
+      <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
         {glyph}
         {label}
       </div>
@@ -80,14 +80,14 @@ function Count({
       >
         {value}
       </div>
-      <div className="text-xs leading-[1.6] text-muted">{note}</div>
+      <div className="text-xs leading-[1.6] text-muted-foreground">{note}</div>
     </div>
   );
 }
 
 function Unit({ children }: { children: ReactNode }) {
   return (
-    <small className="ml-1 font-sans text-sm tracking-normal text-muted [text-shadow:none]">
+    <small className="ml-1 font-sans text-sm tracking-normal text-muted-foreground [text-shadow:none]">
       {children}
     </small>
   );
@@ -108,16 +108,16 @@ function TableCounts({ table }: { table: TableLevel }) {
       className="block border-t border-line-soft px-[18px] py-2.5 no-underline first:border-t-0 hover:bg-white/[0.022]"
     >
       <div className="font-mono text-[13px]">{table.canonical}</div>
-      <div className="mt-1.5 flex gap-4 text-xs text-muted">
+      <div className="mt-1.5 flex gap-4 text-xs text-muted-foreground">
         {parts.map(([state, n]) => (
           <span key={state} className="inline-flex items-center gap-[5px]">
             <Glyph state={state} />
-            <span className="font-mono text-ink">{n}</span>
+            <span className="font-mono text-foreground">{n}</span>
           </span>
         ))}
       </div>
       <div className="mt-2 flex h-[3px] gap-px overflow-hidden rounded-sm bg-[#2a3038]" aria-hidden>
-        <i className="block bg-accent" style={{ width: width(counts.confirmed) }} />
+        <i className="block bg-primary" style={{ width: width(counts.confirmed) }} />
         <i className="block bg-awaiting" style={{ width: width(counts.awaitingReview) }} />
       </div>
     </a>
@@ -152,7 +152,7 @@ export function HomeView() {
       <PageHead title={t("nav.home")} lead={t("home.lead", { domain: domain ?? "" })} />
       <section
         aria-label={t("home.overview")}
-        className="grid grid-cols-[1fr_1fr_1fr_1.25fr] rounded-md border border-line bg-panel"
+        className="grid grid-cols-[1fr_1fr_1fr_1.25fr] rounded-md border border-border bg-card"
       >
         <Count
           label={t("home.confirmed")}
@@ -186,14 +186,14 @@ export function HomeView() {
                 {states.filter((state) => state === "succeeded").length}
                 <Unit>{t("header.succeeded")}</Unit>
               </span>
-              <span className="text-[26px] text-danger [text-shadow:0_0_18px_rgb(224_123_107/0.3)]">
+              <span className="text-[26px] text-destructive [text-shadow:0_0_18px_rgb(224_123_107/0.3)]">
                 {states.filter((state) => state === "failed").length}
                 <Unit>{t("header.failed")}</Unit>
               </span>
             </span>
           }
           note={
-            <a href={href("build")} className="text-muted no-underline hover:underline">
+            <a href={href("build")} className="text-muted-foreground no-underline hover:underline">
               {running ? t("home.buildRunning") : t("home.buildStopped")}
             </a>
           }
@@ -201,18 +201,21 @@ export function HomeView() {
       </section>
 
       <div className="mt-4 grid grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-start gap-4">
-        <Card className="mb-0">
-          <CardTitle aside={`${items.length} ${t("review.items")}`}>
-            <a href={href("review")} className="no-underline hover:text-accent">
-              {t("home.pending")}
-            </a>
-          </CardTitle>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <a href={href("review")} className="no-underline hover:text-primary">
+                {t("home.pending")}
+              </a>
+            </CardTitle>
+            <CardAction>{`${items.length} ${t("review.items")}`}</CardAction>
+          </CardHeader>
           {review.error ? (
             <div className="p-4">
               <Failure error={review.error} />
             </div>
           ) : items.length === 0 ? (
-            <p className="m-0 px-[18px] py-4 text-muted">{t("home.noPending")}</p>
+            <p className="m-0 px-[18px] py-4 text-muted-foreground">{t("home.noPending")}</p>
           ) : (
             <ul className="m-0 list-none p-0">
               {items.map((item) => (
@@ -226,12 +229,12 @@ export function HomeView() {
                         <Glyph state={item.item === "conflict" ? "conflict" : "review"} />
                         {predicateName(item.target.predicate)}
                       </div>
-                      <div className="mt-0.5 pl-[21px] font-mono text-xs break-words text-muted">
+                      <div className="mt-0.5 pl-[21px] font-mono text-xs break-words text-muted-foreground">
                         {elementLabel(item.target.element)}
                       </div>
                     </div>
                     {itemSuggestion(item) && (
-                      <span className="shrink-0 pt-px text-xs whitespace-nowrap text-muted">
+                      <span className="shrink-0 pt-px text-xs whitespace-nowrap text-muted-foreground">
                         {t("review.suggestion")}{" "}
                         <b className="font-medium text-[#c9ced5]">
                           {suggestionName(itemSuggestion(item))}
@@ -245,14 +248,19 @@ export function HomeView() {
           )}
         </Card>
         <div className="flex flex-col gap-4">
-          <Card className="mb-0">
-            <CardTitle aside={t("home.tablesAside")}>{t("home.tables")}</CardTitle>
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("home.tables")}</CardTitle>
+              <CardAction>{t("home.tablesAside")}</CardAction>
+            </CardHeader>
             {allTables(catalog.data.level).map((table) => (
               <TableCounts key={table.canonical} table={table} />
             ))}
           </Card>
-          <Card className="mb-0">
-            <CardTitle>{t("home.sources")}</CardTitle>
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("home.sources")}</CardTitle>
+            </CardHeader>
             {sources.error ? (
               <div className="p-4">
                 <Failure error={sources.error} />
@@ -275,13 +283,13 @@ export function HomeView() {
                     className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3.5 gap-y-0.5 border-t border-line-soft px-[18px] py-3 first:border-t-0"
                   >
                     <span className="font-semibold">{source.name}</span>
-                    <span className="text-xs text-muted">
+                    <span className="text-xs text-muted-foreground">
                       {SOURCE_TYPES[source.connector] ?? source.connector}
                     </span>
-                    <span className="text-xs text-muted">
+                    <span className="text-xs text-muted-foreground">
                       {user ? t("home.user", { name: user }) : ""}
                     </span>
-                    <span className="col-span-2 col-start-2 font-mono text-xs break-all text-muted">
+                    <span className="col-span-2 col-start-2 font-mono text-xs break-all text-muted-foreground">
                       {host}
                       {port && `:${port}`}
                       {database && `/${database}`}

@@ -1,9 +1,5 @@
-import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]): string {
-  return twMerge(clsx(inputs));
-}
+// shadcn/ui's class-name merging, which its components import as `cn`; the app uses the same one.
+export { cn } from "cn";
 
 /** The part of a Semantic Catalog URN after its domain, such as `dataset:shop.public.orders`. */
 export function shortUrn(urn: string | null | undefined): string {

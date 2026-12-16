@@ -1,41 +1,89 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import type { ComponentProps } from "react";
+import { cn } from "cn";
+import { Slot } from "radix-ui";
+import type * as React from "react";
 import { Glyph, type KnowledgeState } from "@/components/ui/glyph";
-import { cn } from "@/lib/utils";
 
+// shadcn/ui's Badge, restyled to Graphite's outlined badge, with a variant for each knowledge
+// state that carries the state's glyph.
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2 text-xs leading-5",
+  "group/badge inline-flex w-fit shrink-0 items-center gap-1.5 overflow-hidden rounded border border-transparent px-2 text-xs leading-5 whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-invalid:border-destructive [&>svg]:pointer-events-none",
   {
     variants: {
-      tone: {
-        machine: "border-accent/40 text-accent",
+      variant: {
+        default: "border-primary bg-primary text-primary-foreground [a]:hover:bg-primary/80",
+        secondary: "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
+        destructive: "border-destructive/40 text-destructive [a]:hover:bg-destructive/10",
+        outline: "border-border text-foreground [a]:hover:bg-raised",
+        ghost: "text-muted-foreground hover:bg-white/[0.04]",
+        link: "text-primary underline-offset-4 hover:underline",
+        machine: "border-primary/40 text-primary",
         human: "border-person/40 text-person",
         review: "border-awaiting/40 text-awaiting",
         conflict: "border-conflict/40 text-conflict",
-        missing: "border-dashed border-line text-muted",
-        danger: "border-danger/40 text-danger",
-        neutral: "border-line text-muted",
+        missing: "border-dashed border-border text-muted-foreground",
+        neutral: "border-border text-muted-foreground",
       },
     },
-    defaultVariants: { tone: "neutral" },
+    defaultVariants: {
+      variant: "default",
+    },
   },
 );
 
-export type BadgeTone = NonNullable<VariantProps<typeof badgeVariants>["tone"]>;
+type BadgeVariant = NonNullable<VariantProps<typeof badgeVariants>["variant"]>;
 
-/** An outlined badge. A knowledge state's badge carries the state's glyph. */
-export function Badge({
+function stateOf(variant: BadgeVariant): KnowledgeState | null {
+  switch (variant) {
+    case "machine":
+    case "human":
+    case "review":
+    case "conflict":
+    case "missing":
+      return variant;
+    case "default":
+    case "secondary":
+    case "destructive":
+    case "outline":
+    case "ghost":
+    case "link":
+    case "neutral":
+      return null;
+    default: {
+      const unreachable: never = variant;
+      return unreachable;
+    }
+  }
+}
+
+/** A badge. A knowledge state's badge carries the state's glyph before its children. */
+function Badge({
   className,
-  tone,
+  variant = "default",
+  asChild = false,
   children,
   ...props
-}: ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
+}: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : "span";
+  const state = stateOf(variant ?? "default");
+
   return (
-    <span className={cn(badgeVariants({ tone }), className)} {...props}>
-      {tone && tone !== "danger" && tone !== "neutral" && (
-        <Glyph state={tone satisfies KnowledgeState} />
+    <Comp
+      data-slot="badge"
+      data-variant={variant}
+      className={cn(badgeVariants({ variant }), className)}
+      {...props}
+    >
+      {state && !asChild ? (
+        <>
+          <Glyph state={state} />
+          {children}
+        </>
+      ) : (
+        children
       )}
-      {children}
-    </span>
+    </Comp>
   );
 }
+
+export { Badge, badgeVariants };
