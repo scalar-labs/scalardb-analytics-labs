@@ -4,7 +4,9 @@
  */
 package com.scalar.db.analytics.labs.semantic;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.scalar.db.analytics.labs.semantic.generator.Generators;
 import com.scalar.db.analytics.labs.semantic.generator.ModelGenerator;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
@@ -14,11 +16,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 /**
- * Sends the evaluated Generators' calls to the model under evaluation and answers every other
- * model-backed Generator with no targets, so that a case measures only the Generators it evaluates.
- * A call is told apart by its instructions, as {@link ScriptedModel} tells it apart.
+ * Sends the evaluated Generators' calls to the model under evaluation, answers the Generators whose
+ * output a case takes as given by a script, and answers every other model-backed Generator with no
+ * targets, so that a case measures only the Generators it evaluates. A call is told apart by its
+ * instructions, as {@link ScriptedModel} tells it apart.
  */
 final class RoutedModel implements LanguageModel {
   private static final String NO_TARGETS = "{\"targets\": []}";
@@ -27,16 +31,34 @@ final class RoutedModel implements LanguageModel {
   private static final int QUOTED = 600;
 
   private final LanguageModel evaluated;
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
   private final Map<String, String> routed = new HashMap<>();
+  private final Map<String, Function<JsonNode, String>> scripted = new HashMap<>();
   private final Map<String, String> lastAnswers = new ConcurrentHashMap<>();
   private final Set<String> others = new HashSet<>();
 
   RoutedModel(LanguageModel evaluated, Set<String> generators) {
+    this(evaluated, generators, Map.of());
+  }
+
+  /**
+   * @param generators the Generators whose calls reach the evaluated model
+   * @param scripts the answers, by Generator, to the calls of the Generators whose output the case
+   *     takes as given, each a script over the call's input
+   */
+  RoutedModel(
+      LanguageModel evaluated,
+      Set<String> generators,
+      Map<String, Function<JsonNode, String>> scripts) {
     this.evaluated = evaluated;
+    var scriptsByInstructions = new HashMap<String, Function<JsonNode, String>>();
     for (var generator : Generators.all()) {
       if (generator instanceof ModelGenerator asking) {
         if (generators.contains(asking.name())) {
           routed.put(asking.instructions(), asking.name());
+        } else if (scripts.containsKey(asking.name())) {
+          scriptsByInstructions.put(asking.instructions(), scripts.get(asking.name()));
         } else {
           others.add(asking.instructions());
         }
@@ -45,6 +67,11 @@ final class RoutedModel implements LanguageModel {
     if (routed.size() != generators.size()) {
       throw new IllegalArgumentException("Not every one of " + generators + " asks a model");
     }
+    if (scriptsByInstructions.size() != scripts.size()) {
+      throw new IllegalArgumentException(
+          "Not every one of " + scripts.keySet() + " asks a model, or one is also evaluated");
+    }
+    scripted.putAll(scriptsByInstructions);
   }
 
   /**
@@ -71,6 +98,14 @@ final class RoutedModel implements LanguageModel {
         lastAnswers.put(generator, answer);
       }
       return answer;
+    }
+    var script = scripted.get(instructions);
+    if (script != null) {
+      try {
+        return script.apply(MAPPER.readTree(input));
+      } catch (JsonProcessingException e) {
+        throw new IllegalStateException("A Generator's input is not JSON", e);
+      }
     }
     if (others.contains(instructions)) {
       return NO_TARGETS;

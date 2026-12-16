@@ -4,31 +4,22 @@
  */
 package com.scalar.db.analytics.labs.semantic;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import static com.scalar.db.analytics.labs.semantic.CaseChecks.absent;
+import static com.scalar.db.analytics.labs.semantic.CaseChecks.allowed;
+import static com.scalar.db.analytics.labs.semantic.CaseChecks.read;
+
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.scalar.db.analytics.labs.semantic.TableMetadataObservation.Read;
-import com.scalar.db.analytics.labs.semantic.TableMetadataObservation.SourceMetadata;
+import com.scalar.db.analytics.labs.semantic.CaseChecks.Check;
+import com.scalar.db.analytics.labs.semantic.CaseRun.Element;
 import com.scalar.db.analytics.labs.semantic.evaluation.EvaluationCase;
 import com.scalar.db.analytics.labs.semantic.evaluation.Models;
 import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
 import com.scalar.db.analytics.labs.semantic.evaluation.ReaderQuestion;
-import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
-import com.scalar.db.analytics.labs.semantic.model.BuildTask;
-import com.scalar.db.analytics.labs.semantic.model.FactRevision;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
-import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ElementKind;
-import com.scalar.db.analytics.labs.semantic.policy.PolicyEvaluationModel;
 import java.sql.SQLException;
-import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
  * Row and field meaning inference on an EC shop's customers, orders, and daily sales, with a
@@ -41,8 +32,6 @@ import java.util.stream.Collectors;
  * glossary below, or a problem found in the demo rehearsal.
  */
 final class MeaningInferenceCase implements EvaluationCase {
-  private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
-  private static final AtomicLong VERSIONS = new AtomicLong();
   private static final String ROW = "row-meaning-inference";
   private static final String FIELD = "field-meaning-inference";
 
@@ -62,9 +51,6 @@ final class MeaningInferenceCase implements EvaluationCase {
 
       注文を受付日ごとに集計した表。1 行が 1 日分。キャンセルされた注文は含まない。
       """;
-
-  /** One check on what a run recorded. */
-  private record Check(String name, Function<Run, Outcome> evaluate) {}
 
   private final List<Check> checks =
       List.of(
@@ -151,11 +137,7 @@ final class MeaningInferenceCase implements EvaluationCase {
               "field-meaning-run-completes",
               run ->
                   run.failure(FIELD)
-                      .<Outcome>map(
-                          reason ->
-                              run.model().lastAnswer(FIELD).isPresent()
-                                  ? new Outcome.Failed(FIELD + " failed: " + reason)
-                                  : new Outcome.NoAnswer(FIELD + " failed: " + reason))
+                      .map(reason -> run.failed(FIELD, reason))
                       .orElseGet(Outcome.Passed::new)));
 
   @Override
@@ -165,7 +147,7 @@ final class MeaningInferenceCase implements EvaluationCase {
 
   @Override
   public List<String> checks() {
-    return checks.stream().map(Check::name).toList();
+    return CaseChecks.names(checks);
   }
 
   @Override
@@ -181,13 +163,14 @@ final class MeaningInferenceCase implements EvaluationCase {
           store.runBuildTasks(
               scenario.domain,
               new BuildRun.Environment(
-                  new AskingConsent(), data, model, ModelInputSettings.defaults()),
+                  CaseInput.Premises.adopting(Set.of()),
+                  data,
+                  model,
+                  ModelInputSettings.defaults()),
               BuildRun.drain(),
               task -> {});
-      var run = new Run(scenario, summary, model, models.reader());
-      var outcomes = new LinkedHashMap<String, Outcome>();
-      checks.forEach(check -> outcomes.put(check.name(), check.evaluate().apply(run)));
-      return outcomes;
+      return CaseChecks.evaluate(
+          checks, new CaseRun(scenario, summary.finished(), model, models.reader()));
     } finally {
       try {
         data.close();
@@ -199,143 +182,12 @@ final class MeaningInferenceCase implements EvaluationCase {
 
   // Checks
 
-  /** An element by its identifier, resolved against the run's domain. */
-  private record Element(ElementKind kind, String identifier) {}
-
   private static Element dataset(String table) {
-    return new Element(ElementKind.DATASET, "shop.public." + table);
+    return Element.dataset("shop.public." + table);
   }
 
   private static Element field(String table, String column) {
-    return new Element(ElementKind.FIELD, "shop.public." + table + "." + column);
-  }
-
-  /** Every value proposed at the Fact Address is one of the allowed values. */
-  private static Check allowed(
-      String name, String generator, Element element, String predicate, String... allowed) {
-    var values = Set.of(allowed);
-    return new Check(
-        name,
-        run ->
-            run.proposed(generator, element, predicate)
-                .map(
-                    facts -> {
-                      var outside =
-                          facts.stream()
-                              .map(fact -> text(fact.value()))
-                              .filter(value -> !values.contains(value))
-                              .toList();
-                      return outside.isEmpty()
-                          ? (Outcome) new Outcome.Passed()
-                          : new Outcome.Failed(
-                              predicate
-                                  + " of "
-                                  + element.identifier()
-                                  + " is "
-                                  + outside
-                                  + ", not one of "
-                                  + values);
-                    })
-                .orElseGet(() -> run.missing(generator, element, predicate)));
-  }
-
-  /** A reader given only the proposed value answers a question about the data correctly. */
-  private static Check read(
-      String name, String generator, Element element, String predicate, ReaderQuestion question) {
-    return new Check(
-        name,
-        run ->
-            run.proposed(generator, element, predicate)
-                .map(
-                    facts ->
-                        question.ask(
-                            run.reader(),
-                            "The "
-                                + predicate
-                                + " of "
-                                + element.identifier()
-                                + " is: "
-                                + facts.stream()
-                                    .map(fact -> text(fact.value()))
-                                    .collect(Collectors.joining(" / "))))
-                .orElseGet(() -> run.missing(generator, element, predicate)));
-  }
-
-  /** Nothing is proposed at the Fact Address. */
-  private static Check absent(String name, String generator, Element element, String predicate) {
-    return new Check(
-        name,
-        run -> {
-          if (run.failure(generator).isPresent()) {
-            return run.missing(generator, element, predicate);
-          }
-          var facts = run.facts(element, predicate);
-          return facts.isEmpty()
-              ? new Outcome.Passed()
-              : new Outcome.Failed(
-                  predicate
-                      + " of "
-                      + element.identifier()
-                      + " was proposed: "
-                      + facts.stream().map(fact -> text(fact.value())).toList());
-        });
-  }
-
-  private static String text(JsonNode value) {
-    return value.isTextual() ? value.asText() : value.toString();
-  }
-
-  /** What one run recorded. */
-  private record Run(
-      Scenario scenario, BuildRun.Summary summary, RoutedModel model, LanguageModel reader) {
-    /** Why the Generator's run failed, if it did; a run that never started counts as failed. */
-    Optional<String> failure(String generator) {
-      var runs =
-          summary.finished().stream()
-              .filter(
-                  task ->
-                      task.work() instanceof BuildTask.Work.GeneratorRun run
-                          && run.generator().equals(generator))
-              .toList();
-      if (runs.isEmpty()) {
-        return Optional.of("it did not run");
-      }
-      return runs.stream()
-          .map(BuildTask::status)
-          .filter(BuildTask.Status.Failed.class::isInstance)
-          .map(status -> ((BuildTask.Status.Failed) status).reason())
-          .findFirst()
-          .map(
-              reason ->
-                  model
-                      .lastAnswer(generator)
-                      .map(answer -> reason + "; the model's last answer: " + answer)
-                      .orElse(reason));
-    }
-
-    List<FactRevision> facts(Element element, String predicate) {
-      return EcPosSample.facts(
-          scenario, EcPosSample.element(scenario, element.kind(), element.identifier()), predicate);
-    }
-
-    /** The Facts proposed at the address; empty when there are none or the Generator failed. */
-    Optional<List<FactRevision>> proposed(String generator, Element element, String predicate) {
-      if (failure(generator).isPresent()) {
-        return Optional.empty();
-      }
-      var facts = facts(element, predicate);
-      return facts.isEmpty() ? Optional.empty() : Optional.of(facts);
-    }
-
-    /** No answer when the Generator failed; a failure when it ran and proposed nothing here. */
-    Outcome missing(String generator, Element element, String predicate) {
-      return failure(generator)
-          .<Outcome>map(reason -> new Outcome.NoAnswer(generator + " failed: " + reason))
-          .orElseGet(
-              () ->
-                  new Outcome.Failed(
-                      "no " + predicate + " of " + element.identifier() + " was proposed"));
-    }
+    return Element.field("shop.public." + table + "." + column);
   }
 
   // Input
@@ -396,64 +248,11 @@ final class MeaningInferenceCase implements EvaluationCase {
   }
 
   private static ObjectNode column(String name, String kind, boolean nullable) {
-    return JSON.objectNode()
-        .put("name", name)
-        .put("nullable", nullable)
-        .put("dataSourceType", kind)
-        .set("analyticsType", JSON.objectNode().put("kind", kind));
+    return CaseInput.column(name, kind, nullable);
   }
 
-  /** Registers a table with its primary key and comment, as the PostgreSQL connector reads them. */
   private static void register(
       Scenario s, String table, String comment, String key, ObjectNode... columns) {
-    var identifier = "shop.public." + table;
-    var metadata = JSON.objectNode();
-    metadata.putArray("table").add("public").add(table);
-    metadata.put("kind", "table");
-    var array = metadata.putArray("columns");
-    for (var index = 0; index < columns.length; index++) {
-      array.add(columns[index].put("ordinal", index + 1));
-    }
-    metadata.put("columnsMayBeHidden", false);
-    var primaryKey =
-        metadata
-            .putObject("constraints")
-            .put("state", "value")
-            .putArray("value")
-            .addObject()
-            .put("kind", "primary-key")
-            .put("name", table + "_pkey")
-            .put("enforced", true);
-    primaryKey.putArray("columns").add(key);
-    var version = VERSIONS.incrementAndGet();
-    s.store.registerTableMetadata(
-        s.domain,
-        "app",
-        new TableMetadataObservation(
-            identifier,
-            Optional.of(Scenario.table(identifier)),
-            version,
-            new Read(
-                true,
-                metadata,
-                new SourceMetadata(
-                    "postgresql", JSON.objectNode().put("comment", comment).set("table", metadata)),
-                Scenario.SCHEMA,
-                Instant.parse("2026-11-16T00:00:00Z")),
-            JSON.objectNode(),
-            "digest-" + version));
-  }
-
-  /** Asks for consent on every candidate, so what the Generators proposed stays as proposed. */
-  private static final class AskingConsent implements PolicyEvaluationModel {
-    @Override
-    public JsonNode version() {
-      return JSON.objectNode().put("model", "asking-consent");
-    }
-
-    @Override
-    public Decision evaluate(Subject subject) {
-      return new Decision.RequestConsent("an evaluation", JSON.objectNode());
-    }
+    CaseInput.register(s, "shop.public." + table, comment, key, columns);
   }
 }

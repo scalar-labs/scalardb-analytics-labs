@@ -12,6 +12,11 @@ public final class GeneratorCases {
   private GeneratorCases() {}
 
   public static List<EvaluationCase> all() {
-    return List.of(new MeaningInferenceCase());
+    return List.of(
+        new MeaningInferenceCase(),
+        new ConceptInferenceCase(),
+        new CorrespondenceInferenceCase(),
+        new CorrespondenceWithoutJudgementCase(),
+        new RejectedCorrespondenceCase());
   }
 }
