@@ -23,6 +23,9 @@ export default withMermaid(
 		},
 		vite: {
 			plugins: [llmstxt({ domain: "https://scalar-labs.github.io" })],
+			// The dev server serves dependencies as ES modules. Pre-bundle Mermaid so
+			// that its CommonJS dependencies, such as dayjs, load in the browser.
+			optimizeDeps: { include: ["mermaid"] },
 		},
 		themeConfig: {
 			nav: [
