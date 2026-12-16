@@ -633,8 +633,21 @@ its command reaches, which the product cannot learn from the command.
 
 An adapter adds no wording of its own: a caller gives its instructions and its input, and the
 instructions, given as the system prompt where the CLI has one, are the whole fixed part of what the
-model reads. The policy evaluation model's version is therefore the adapter's identity and its
-instructions, named and hashed, so changing either makes a new version.
+model reads.
+
+A caller also gives the JSON Schema of its answer, and an adapter that can hold the model to it does,
+so an answer is always one JSON object in the form the caller asked for, and a broken bracket or a
+missing comma cannot fail a run. The `claude` adapter passes the schema with `--json-schema` and
+reads the object the CLI returns, and the `codex` adapter passes it with `--output-schema`. The
+command adapter cannot enforce it: it gives the schema to its command in the
+`SCALARDB_ANALYTICS_ANSWER_SCHEMA` environment variable, for the command to use or not, and the
+answer is read as any answer is. Every schema takes the form both CLIs accept, the stricter being
+codex's: each object requires all its properties and allows no other, a value the model may leave
+out is required but null, and a map whose keys depend on the call, such as a translation's texts, is
+a list of keys and values.
+
+A caller's version, such as the policy evaluation model's, is therefore the adapter's identity and
+its instructions and answer schema, named and hashed, so changing any of them makes a new version.
 
 **[Planned]** After the first release, a later phase moves from coding-agent CLIs to a harness the
 product owns, such as one built on Pi or on a DeepSeek harness. The adapter boundary is what keeps

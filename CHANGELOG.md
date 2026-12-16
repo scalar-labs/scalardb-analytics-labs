@@ -19,6 +19,13 @@ uses calendar versioning in the form `YYYY.M.D`, the release date without zero p
   lists what it could not read under `unreadable`, in `schemaVersion` 2. Sources registered by
   earlier versions stay readable.
 
+### Fixed
+
+- A Semantic Catalog build no longer fails when the language model writes malformed JSON, such as
+  an unbalanced bracket: the `claude` and `codex` adapters hold the model to the form of each
+  answer, and the command adapter gives its command that form in the
+  `SCALARDB_ANALYTICS_ANSWER_SCHEMA` environment variable.
+
 ## [2026.11.24] - 2026-11-24
 
 ### Added

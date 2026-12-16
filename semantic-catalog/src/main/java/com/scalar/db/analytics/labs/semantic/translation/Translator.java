@@ -4,14 +4,13 @@
  */
 package com.scalar.db.analytics.labs.semantic.translation;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -32,19 +31,32 @@ public final class Translator {
       the same meaning, neither adding nor leaving out anything. Keep identifiers, SQL, numbers, \
       and quoted document wording exactly as written.
 
-      Answer with exactly one JSON object and nothing else: {"texts": {<each key of the input>: \
-      <its translation>}}, with every key of the input and no other.
+      Answer with exactly one JSON object and nothing else: {"texts": [{"key": <a key of the \
+      input>, "text": <its translation>}]}, with every key of the input once and no other.
       """;
 
+  /**
+   * The answer: the translations as a list of keys and texts, since a schema every adapter accepts
+   * fixes an object's properties and the keys are known only per call.
+   */
+  public static final JsonNode ANSWER_SCHEMA =
+      AnswerSchemas.object(
+          property(
+              "texts",
+              AnswerSchemas.array(
+                  AnswerSchemas.object(
+                      property("key", AnswerSchemas.string()),
+                      property("text", AnswerSchemas.string())))));
+
   private static final JsonNode PROMPT_VERSION =
-      JsonNodeFactory.instance
-          .objectNode()
-          .put("name", "translation")
-          .put("sha256", sha256(INSTRUCTIONS));
+      AnswerSchemas.version("translation", INSTRUCTIONS, ANSWER_SCHEMA);
 
   private Translator() {}
 
-  /** The version a translation records: the model's identity and the instructions, hashed. */
+  /**
+   * The version a translation records: the model's identity and the instructions and the answer's
+   * schema, hashed.
+   */
   public static JsonNode version(LanguageModel model) {
     var version = JsonNodeFactory.instance.objectNode();
     version.set("model", model.identity());
@@ -69,29 +81,32 @@ public final class Translator {
    */
   public static Map<String, String> read(JsonNode answer, Map<String, String> texts) {
     var translated = answer.path("texts");
-    if (!translated.isObject()) {
+    if (!translated.isArray()) {
       throw new LanguageModelException("The model's translation has no texts");
+    }
+    var given = new LinkedHashMap<String, String>();
+    for (var item : translated) {
+      var key = item.path("key");
+      var text = item.path("text");
+      if (!key.isTextual() || !texts.containsKey(key.textValue())) {
+        throw new LanguageModelException("The model's translation has texts it was not given");
+      }
+      if (!text.isTextual() || text.textValue().isBlank()) {
+        throw new LanguageModelException("The model's translation leaves out " + key.textValue());
+      }
+      if (given.put(key.textValue(), text.textValue()) != null) {
+        throw new LanguageModelException(
+            "The model's translation gives " + key.textValue() + " twice");
+      }
     }
     var result = new LinkedHashMap<String, String>();
     for (var key : texts.keySet()) {
-      var text = translated.path(key);
-      if (!text.isTextual() || text.textValue().isBlank()) {
+      var text = given.get(key);
+      if (text == null) {
         throw new LanguageModelException("The model's translation leaves out " + key);
       }
-      result.put(key, text.textValue());
-    }
-    if (translated.size() != texts.size()) {
-      throw new LanguageModelException("The model's translation has texts it was not given");
+      result.put(key, text);
     }
     return result;
-  }
-
-  private static String sha256(String text) {
-    try {
-      var digest = MessageDigest.getInstance("SHA-256");
-      return HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is unavailable", e);
-    }
   }
 }

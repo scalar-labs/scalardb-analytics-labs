@@ -4,6 +4,8 @@
  */
 package com.scalar.db.analytics.labs.semantic.generator.llm;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -15,6 +17,7 @@ import com.scalar.db.analytics.labs.semantic.generator.GeneratorContext.Trigger;
 import com.scalar.db.analytics.labs.semantic.generator.ModelGenerator;
 import com.scalar.db.analytics.labs.semantic.generator.Output;
 import com.scalar.db.analytics.labs.semantic.generator.Proposals;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import com.scalar.db.analytics.labs.semantic.model.Check;
 import com.scalar.db.analytics.labs.semantic.model.Dependency;
@@ -126,8 +129,9 @@ final class ConceptInference implements ModelGenerator {
        "relationships": [{"from": "<concept ref or new slug>", "to": "<concept ref or new slug>", \
       "kind": "association" or "same-object", "multiplicity": {"value": {"from": "<bound>", \
       "to": "<bound>"}, "basis": "<what supports it>", "citation": {...}}}]}
-      Omit "citation" when no document states the value. List under "concepts" only concepts \
-      not in use.
+      Give "citation" as null when no document states the value, and "meaning", "concept", or \
+      "multiplicity" as null when you cannot decide it. List under "concepts" only concepts not \
+      in use.
       """
           .formatted(RecordingLanguage.INSTRUCTION);
 
@@ -144,6 +148,48 @@ final class ConceptInference implements ModelGenerator {
   @Override
   public String instructions() {
     return INSTRUCTIONS;
+  }
+
+  private static final JsonNode ANSWER_SCHEMA =
+      AnswerSchemas.object(
+          property(
+              "concepts",
+              AnswerSchemas.array(
+                  AnswerSchemas.object(
+                      property("slug", AnswerSchemas.string()),
+                      property(
+                          "meaning",
+                          AnswerSchemas.nullable(Supported.givenSchema(AnswerSchemas.string())))))),
+          property(
+              "targets",
+              AnswerSchemas.array(
+                  AnswerSchemas.object(
+                      property("ref", AnswerSchemas.string()),
+                      property(
+                          "concept",
+                          AnswerSchemas.nullable(Supported.givenSchema(AnswerSchemas.string())))))),
+          property(
+              "relationships",
+              AnswerSchemas.array(
+                  AnswerSchemas.object(
+                      property("from", AnswerSchemas.string()),
+                      property("to", AnswerSchemas.string()),
+                      property(
+                          "kind",
+                          AnswerSchemas.choice(
+                              List.of(Vocabulary.ASSOCIATION, Vocabulary.SAME_OBJECT))),
+                      property(
+                          "multiplicity",
+                          AnswerSchemas.nullable(
+                              Supported.givenSchema(
+                                  PredicateValues.of(
+                                          ElementKind.CONCEPT_RELATIONSHIP, Vocabulary.MULTIPLICITY)
+                                      .orElseThrow()
+                                      .schema())))))));
+
+  @Override
+  public JsonNode answerSchema() {
+    return ANSWER_SCHEMA;
   }
 
   @Override

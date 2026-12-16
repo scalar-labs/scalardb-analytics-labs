@@ -4,6 +4,8 @@
  */
 package com.scalar.db.analytics.labs.semantic.generator.llm;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -20,6 +22,7 @@ import com.scalar.db.analytics.labs.semantic.generator.Output;
 import com.scalar.db.analytics.labs.semantic.generator.Proposals;
 import com.scalar.db.analytics.labs.semantic.generator.llm.Supported.Citation;
 import com.scalar.db.analytics.labs.semantic.generator.llm.Supported.Given;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import com.scalar.db.analytics.labs.semantic.model.Check;
 import com.scalar.db.analytics.labs.semantic.model.Dependency;
@@ -174,7 +177,7 @@ public final class AnalyticalSemanticsInference implements ModelGenerator {
       "expression": <a DuckDB SQL expression over the table's columns, such as \
       "amount", or "*" with "count" to count rows>}.
       - "filter": a DuckDB SQL condition over the table's columns that keeps only the rows that \
-      count, such as "status NOT IN ('cancelled', 'returned')". Omit it when every row counts.
+      count, such as "status NOT IN ('cancelled', 'returned')". Null when every row counts.
       - "reference-time-field": the name of the column that decides which period a row belongs \
       to.
       - "default-time-granularity": {"dimension": <the "ref" of a calendar>, "level": <the name \
@@ -195,8 +198,8 @@ public final class AnalyticalSemanticsInference implements ModelGenerator {
       "expression": <optional>}, ...]}, from coarse to fine. An "expression" is a DuckDB SQL \
       expression over the TIMESTAMP column "%s" that gives the key of the level's period, such \
       as "strftime(%s - INTERVAL 20 DAY, '%%Y-%%m')" for months closing on the 20th. Give one \
-      only when the rule fits one expression over that column alone; omit it when the rule needs \
-      other data, such as a holiday table.
+      only when the rule fits one expression over that column alone; give null when the rule \
+      needs other data, such as a holiday table.
       Propose a calendar only when a document defines one or a Measure's default time \
       granularity needs one, such as the ordinary calendar for "monthly" when the documents \
       mean calendar months.
@@ -215,7 +218,7 @@ public final class AnalyticalSemanticsInference implements ModelGenerator {
       An "expression" is a DuckDB SQL expression over the columns of the classified column's \
       table that gives the level's class, such as "CASE WHEN price < 1000 THEN 'under 1,000' \
       ELSE '1,000 and over' END". Give one only when "classified-field" is given and the rule \
-      fits one expression over that table alone; omit it when the rule needs other tables, \
+      fits one expression over that table alone; give null when the rule needs other tables, \
       such as an area master table or the purchases of the last year.
       Do not propose a Dimension for grouping by a column's own values, such as a member rank \
       column: that is the column's meaning, not a classification.
@@ -253,8 +256,9 @@ public final class AnalyticalSemanticsInference implements ModelGenerator {
       "values": {"<predicate>": {"value": <value>, "basis": "...", "citation": {"document": \
       "<document identifier>", "quotation": "<exact text>"}}}}], "dimensions": [<the same \
       form>], "businessTerms": [<the same form>]}
-      Omit "existence" for an element that exists, and "citation" when no document states the \
-      value. Every value is a JSON string, except "aggregation-rule", \
+      "values" holds every predicate of the element's kind above, null where you give no value. \
+      Give "existence" as null for an element that exists, and "citation" as null when no \
+      document states the value. Every value is a JSON string, except "aggregation-rule", \
       "default-time-granularity", and "hierarchy", which are the objects above, and \
       "written-form", which is the list above.
       """
@@ -290,6 +294,49 @@ public final class AnalyticalSemanticsInference implements ModelGenerator {
   @Override
   public String instructions() {
     return INSTRUCTIONS;
+  }
+
+  private static final JsonNode ANSWER_SCHEMA =
+      AnswerSchemas.object(
+          property("measures", AnswerSchemas.array(elementSchema(ElementKind.MEASURE))),
+          property("dimensions", AnswerSchemas.array(elementSchema(ElementKind.DIMENSION))),
+          property("businessTerms", AnswerSchemas.array(elementSchema(ElementKind.BUSINESS_TERM))));
+
+  @Override
+  public JsonNode answerSchema() {
+    return ANSWER_SCHEMA;
+  }
+
+  /**
+   * The schema of one element in the answer: its ref, the support of a new element's existence, and
+   * a value or null for every predicate of its kind. A business term's names are a list, each name
+   * supported on its own.
+   */
+  private static JsonNode elementSchema(ElementKind kind) {
+    var values =
+        predicates(kind).stream()
+            .map(
+                predicate ->
+                    predicate.equals(Vocabulary.WRITTEN_FORM)
+                        ? property(
+                            predicate,
+                            AnswerSchemas.nullable(
+                                AnswerSchemas.array(
+                                    AnswerSchemas.object(
+                                        property("value", AnswerSchemas.string()),
+                                        property("language", AnswerSchemas.string()),
+                                        property("basis", AnswerSchemas.string()),
+                                        property("citation", Supported.citationSchema())))))
+                        : property(
+                            predicate,
+                            AnswerSchemas.nullable(
+                                Supported.givenSchema(
+                                    PredicateValues.of(kind, predicate).orElseThrow().schema()))))
+            .toList();
+    return AnswerSchemas.object(
+        property("ref", AnswerSchemas.string()),
+        property("existence", AnswerSchemas.nullable(Supported.statedSchema())),
+        property("values", AnswerSchemas.object(values)));
   }
 
   // Planning

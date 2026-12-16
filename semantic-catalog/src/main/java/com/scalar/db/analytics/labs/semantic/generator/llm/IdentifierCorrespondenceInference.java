@@ -4,6 +4,8 @@
  */
 package com.scalar.db.analytics.labs.semantic.generator.llm;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -16,6 +18,7 @@ import com.scalar.db.analytics.labs.semantic.generator.GeneratorContext.Trigger;
 import com.scalar.db.analytics.labs.semantic.generator.ModelGenerator;
 import com.scalar.db.analytics.labs.semantic.generator.Output;
 import com.scalar.db.analytics.labs.semantic.generator.Proposals;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import com.scalar.db.analytics.labs.semantic.model.Check;
 import com.scalar.db.analytics.labs.semantic.model.Dependency;
@@ -32,6 +35,7 @@ import com.scalar.db.analytics.labs.semantic.model.Vocabulary.FactState;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.InputKind;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.Normalization;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -115,7 +119,8 @@ final class IdentifierCorrespondenceInference implements ModelGenerator {
       identifier>", "quotation": "<exact text>"}}, \
       "definition": {"value": "<business definition>", "basis": "<what supports it>", \
       "citation": {...}}}]}
-      Omit "citation" when no document states it.
+      Give "citation" as null when no document states it, and "definition" as null when you \
+      cannot decide it.
       """
           .formatted(RecordingLanguage.INSTRUCTION);
 
@@ -132,6 +137,41 @@ final class IdentifierCorrespondenceInference implements ModelGenerator {
   @Override
   public String instructions() {
     return INSTRUCTIONS;
+  }
+
+  /** The normalization steps a pair's side may list, as the instructions name them. */
+  private static final List<String> STEPS =
+      Arrays.stream(Vocabulary.Normalization.values())
+          .map(step -> step.name().toLowerCase(Locale.ROOT).replace('_', '-'))
+          .toList();
+
+  private static final JsonNode ANSWER_SCHEMA =
+      AnswerSchemas.object(
+          property(
+              "correspondences",
+              AnswerSchemas.array(
+                  AnswerSchemas.object(
+                      property(
+                          "pairs",
+                          AnswerSchemas.array(
+                              AnswerSchemas.object(
+                                  property("from", AnswerSchemas.string()),
+                                  property(
+                                      "fromNormalization",
+                                      AnswerSchemas.array(AnswerSchemas.choice(STEPS))),
+                                  property("to", AnswerSchemas.string()),
+                                  property(
+                                      "toNormalization",
+                                      AnswerSchemas.array(AnswerSchemas.choice(STEPS)))))),
+                      property("existence", Supported.statedSchema()),
+                      property(
+                          "definition",
+                          AnswerSchemas.nullable(
+                              Supported.givenSchema(AnswerSchemas.string())))))));
+
+  @Override
+  public JsonNode answerSchema() {
+    return ANSWER_SCHEMA;
   }
 
   @Override

@@ -30,6 +30,9 @@ class ReaderQuestionTest {
     assertThat(QUESTION.ask(replying("Answer: B"), "tax included"))
         .isInstanceOf(Outcome.NoAnswer.class);
     assertThat(QUESTION.ask(replying("D"), "tax included")).isInstanceOf(Outcome.NoAnswer.class);
+    // An opening parenthesis needs its closing one.
+    assertThat(QUESTION.ask(replying("(A"), "tax included")).isInstanceOf(Outcome.NoAnswer.class);
+    assertThat(QUESTION.ask(replying("(A."), "tax included")).isInstanceOf(Outcome.NoAnswer.class);
   }
 
   private static LanguageModel replying(String reply) {
@@ -40,7 +43,7 @@ class ReaderQuestionTest {
       }
 
       @Override
-      public String complete(String instructions, String input) {
+      public String complete(String instructions, String input, JsonNode answerSchema) {
         return reply;
       }
     };

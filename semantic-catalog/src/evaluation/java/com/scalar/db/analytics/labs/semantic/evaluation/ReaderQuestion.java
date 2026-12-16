@@ -4,6 +4,10 @@
  */
 package com.scalar.db.analytics.labs.semantic.evaluation;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import java.util.List;
@@ -24,10 +28,12 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
   private static final String INSTRUCTIONS =
       """
       You read one statement from a data catalog and answer a question about the data it \
-      describes. Use only the statement. Reply with the letter of one choice and nothing else.""";
+      describes. Use only the statement. Answer with {"choice": <the letter of one choice>}.""";
+
+  private static final JsonMapper MAPPER = JsonMapper.builder().build();
 
   /** One choice letter, alone or as "B)", "(B)", or "B.". */
-  private static final Pattern CHOICE = Pattern.compile("\\(?([A-Za-z])[).]?");
+  private static final Pattern CHOICE = Pattern.compile("\\(([A-Za-z])\\)|([A-Za-z])[).]?");
 
   public ReaderQuestion {
     choices = List.copyOf(choices);
@@ -43,18 +49,22 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
     }
     String answer;
     try {
-      answer = reader.complete(INSTRUCTIONS, input.toString()).strip();
+      answer = chosenLetter(reader.complete(INSTRUCTIONS, input.toString(), schema())).strip();
     } catch (LanguageModelException e) {
       return new Outcome.NoAnswer("the reader gave no answer: " + e.getMessage());
     }
     // Only a reply that is one offered letter is scored; reading a letter out of prose could
     // take "Answer: B" for "A".
     var matcher = CHOICE.matcher(answer);
-    if (!matcher.matches()
-        || matcher.group(1).toUpperCase(Locale.ROOT).charAt(0) - 'A' >= choices.size()) {
+    var chosen =
+        !matcher.matches()
+            ? ""
+            : Objects.requireNonNullElse(matcher.group(1), matcher.group(2))
+                .toUpperCase(Locale.ROOT);
+    if (chosen.isEmpty() || chosen.charAt(0) - 'A' >= choices.size()) {
       return new Outcome.NoAnswer("the reader did not reply with one choice: \"" + answer + "\"");
     }
-    if (matcher.group(1).toUpperCase(Locale.ROOT).equals(letter(correct))) {
+    if (chosen.equals(letter(correct))) {
       return new Outcome.Passed();
     }
     return new Outcome.Failed(
@@ -68,6 +78,30 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
             + letter(correct)
             + ") "
             + choices.get(correct));
+  }
+
+  /** The answer: one of the offered letters. */
+  private JsonNode schema() {
+    return AnswerSchemas.object(
+        AnswerSchemas.property(
+            "choice",
+            AnswerSchemas.choice(
+                java.util.stream.IntStream.range(0, choices.size())
+                    .mapToObj(ReaderQuestion::letter)
+                    .toList())));
+  }
+
+  /**
+   * The letter in an answer in the schema's form; an answer in another form, as an adapter that
+   * cannot enforce the schema may give, is read as it is.
+   */
+  private static String chosenLetter(String answer) {
+    try {
+      var choice = MAPPER.readTree(answer).path("choice");
+      return choice.isTextual() ? choice.asText() : answer;
+    } catch (JsonProcessingException e) {
+      return answer;
+    }
   }
 
   private static String letter(int index) {
