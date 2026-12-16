@@ -60,6 +60,27 @@ accounts are read-only; use read-only accounts for your own sources too.
 "$CLI" metadata list --workspace ./workspace --source crm
 ```
 
+```json
+{
+  "schema": "scalardb-analytics/physical-metadata",
+  "schemaVersion": "1",
+  "source": "crm",
+  "namespaces": [["crm"]],
+  "tables": [{
+    "dataSourceName": "crm",
+    "namespaceNames": ["crm"],
+    "name": "customers",
+    "columns": [
+      { "name": "id", "type": "{\"kind\":\"INT\"}", "ordinalPosition": 0, "nullable": false },
+      { "name": "name", "type": "{\"kind\":\"TEXT\"}", "ordinalPosition": 1, "nullable": false },
+      { "name": "region", "type": "{\"kind\":\"TEXT\"}", "ordinalPosition": 2, "nullable": false }
+    ]
+  }]
+}
+```
+
+Pretty-printed here. A column's `type` is the catalog's type as a JSON string.
+
 A table is `<source>.<namespace>.<table>`. A MySQL database is its namespace:
 
 | Table | Source |

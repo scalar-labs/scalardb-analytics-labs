@@ -63,7 +63,7 @@ Set under `semanticCatalog` in `workspace.json`:
 | `source register --name N --type postgresql\|mysql --host H --port P --database D --user U (--password-env VAR \| --password-stdin)` | Registers a source and retrieves its table metadata. Use a read-only account |
 | `source list` | Lists registered sources |
 | `source show NAME` | Shows one source, without its password |
-| `metadata list --source NAME` | Lists namespaces, tables, and columns |
+| `metadata list --source NAME` | Lists namespaces, tables, and columns; see the [example output](../tutorials/cross-source-query.md#_4-look-at-the-tables) |
 | `metadata retrieve --source NAME` | Retrieves table metadata again after the source changed |
 
 ## Query

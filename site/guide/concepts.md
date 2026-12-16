@@ -74,6 +74,20 @@ flowchart TB
 The agent cites the Catalog Snapshot and the Facts it used, so an answer can be traced to the
 knowledge behind it.
 
+URNs in a domain named `sales` look like this:
+
+| Names | Example |
+| --- | --- |
+| A Catalog Snapshot | `urn:scalardb:analytics:sales:catalog-snapshot:3` |
+| A table (dataset) | `urn:scalardb:analytics:sales:dataset:shop.public.orders` |
+| A column (field) | `urn:scalardb:analytics:sales:field:shop.public.orders.amount` |
+| A business concept (measure) | `urn:scalardb:analytics:sales:measure:ec-sales` |
+| A Fact Address | `urn:scalardb:analytics:sales:fact-address:field:shop.public.orders.amount/meaning` |
+| A Fact | `urn:scalardb:analytics:sales:fact:field:shop.public.orders.amount/meaning/1` |
+| A Fact revision | `urn:scalardb:analytics:sales:fact-revision:field:shop.public.orders.amount/meaning/1@c2.32` |
+
+Pass URNs as given. Their text helps a person read them, but programs must not parse them.
+
 ## Why a catalog, not a prompt
 
 An agent could read a glossary directly. The catalog adds what a prompt cannot:
