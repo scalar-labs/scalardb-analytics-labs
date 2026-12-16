@@ -54,6 +54,12 @@ final class ProcessTurn {
           AgentEvent.Outcome.FAILED, "The agent could not be started: " + e.getMessage());
     }
     if (!cancellation.attach(started)) {
+      // Stopping is a signal; the turn ends only once the process can no longer act.
+      try {
+        started.waitFor();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
       return new AgentEvent.TurnEnd(AgentEvent.Outcome.CANCELLED, null);
     }
     var errors = new StringBuilder();

@@ -918,7 +918,10 @@ export function ReviewView({ params }: { params: Record<string, string> }) {
           </nav>
           <div className="min-w-0">
             {entries.map((entry, index) => {
-              const isPresented = factsOf(entry.item).some((fact) => presented.has(fact));
+              const facts = factsOf(entry.item);
+              const isPresented = facts.some((fact) => presented.has(fact));
+              // A conflict may have gained an eligible Fact since the agent presented it.
+              const isCovered = facts.every((fact) => presented.has(fact));
               return (
                 <Proposal
                   key={entry.key}
@@ -926,8 +929,8 @@ export function ReviewView({ params }: { params: Record<string, string> }) {
                   index={index}
                   total={entries.length}
                   // The agent's presentation covers only the Facts it presented; an answer to
-                  // another proposal goes with a presentation of this screen.
-                  given={isPresented ? given : undefined}
+                  // a proposal it does not wholly cover goes with a presentation of this screen.
+                  given={isCovered ? given : undefined}
                   highlighted={isPresented}
                   active={current === index}
                   onRecorded={onRecorded}
