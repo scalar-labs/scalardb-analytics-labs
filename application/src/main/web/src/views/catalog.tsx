@@ -737,11 +737,11 @@ function TableSummary({ table, domain }: { table: TableLevel; domain: Domain }) 
       >
         <span className="font-mono text-[13px] text-ink-2">{table.canonical}</span>
         <span className="min-w-0">
-          <span className="font-medium text-bright">
-            {typeof concept === "string"
-              ? t("catalog.rowIs", { concept: elementName(concept) })
-              : t("catalog.rowUnknown")}
-          </span>
+          {typeof concept === "string" ? (
+            <span className="font-medium text-bright">{elementName(concept)}</span>
+          ) : (
+            <span className="text-muted-foreground">{t("catalog.notConfirmed")}</span>
+          )}
           {typeof kind === "string" && (
             <span className="text-[13px] text-muted-foreground">
               {"  "}({valueName("row-kind", kind) ?? kind})
@@ -764,6 +764,11 @@ function Overview({ domain, domainWide }: { domain: Domain; domainWide: ElementK
   return (
     <>
       <Section title={t("home.tables")} aside={<CountLegend />}>
+        <div className="grid grid-cols-[13rem_minmax(0,1fr)_auto] gap-5 border-b border-line-soft px-[18px] py-2 text-xs text-muted-foreground">
+          <span>{t("catalog.tableHead")}</span>
+          <span>{t("catalog.rowHead")}</span>
+          <span aria-hidden="true" />
+        </div>
         <ul className="m-0 list-none p-0">
           {domain.tables.map((table) => (
             <TableSummary key={table.canonical} table={table} domain={domain} />
