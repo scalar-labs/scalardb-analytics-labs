@@ -39,13 +39,10 @@ Only the Semantic Catalog needs a language model: to build knowledge, to judge c
 | `codex` | `codex exec`, the Codex CLI | Its own sign-in |
 | `command` | Any shell command that reads the prompt on standard input and writes the answer to standard output | Whatever the command does; `model` names the model it reaches |
 
-```json
-"semanticCatalog": {
-  "languageModel": { "adapter": "claude", "model": "claude-sonnet-5-5" }
-}
-```
-
-The CLI holds no provider key. Calls count against the account the CLI is signed in to.
+For `command`, put the shell command under `"command"`. Every adapter needs `model`, and takes
+`timeoutSeconds` for one answer (300 by default). The CLI holds no provider key; calls count
+against the account the CLI is signed in to. A build makes model calls per table and per kind of
+knowledge, so cost grows with the number of tables.
 
 ## What reaches the model
 
@@ -56,23 +53,37 @@ The CLI holds no provider key. Calls count against the account the CLI is signed
 | Row counts, null ratios, and distinct counts over a sample | `modelInput.countStatistics`, on by default |
 | Up to five distinct values per column | `modelInput.valueSamples`, off by default |
 
-```json
-"semanticCatalog": {
-  "modelInput": { "countStatistics": true, "valueSamples": false }
-}
-```
-
 Query results are never sent to the model by the CLI; the Query Agent you run sees what it queries.
 
 ## Languages and the domain
 
 A catalog's Semantic Catalog is called its **domain**: one per workspace. The domain is created by
-the first command that uses the Semantic Catalog, usually the first `source register`. Its
-`primaryLanguage`, the language descriptions are recorded in, is fixed from then on, so set
-`languages` before that:
+the first command that uses the Semantic Catalog, usually the first `source register`. Its primary
+language, which descriptions are recorded in, is fixed from then on. It is `primaryLanguage`, or the
+first entry of `languages`; without either, English.
+
+Readers of the other languages get translations: a read in another language queues texts, and
+`semantic translate` translates them with the language model.
+
+## workspace.json
+
+`workspace init` writes the store settings. Add `semanticCatalog` before the first
+`source register`:
 
 ```json
-"semanticCatalog": { "languages": ["en", "ja"] }
+{
+  "schema": "scalardb-analytics/workspace-configuration",
+  "schemaVersion": "1",
+  "catalogName": "analytics",
+  "storeJdbcUrl": "jdbc:postgresql://localhost:5432/catalog",
+  "storeUsername": "catalog_user",
+  "storePasswordEnv": "CATALOG_PASSWORD",
+  "semanticCatalog": {
+    "languageModel": { "adapter": "claude", "model": "claude-sonnet-5-5" },
+    "languages": ["en", "ja"],
+    "modelInput": { "countStatistics": true, "valueSamples": false }
+  }
+}
 ```
 
 ## User policy

@@ -36,7 +36,8 @@ Rules that hold across them:
   passes it to both.
 - SQL from a user or a model runs on a read-only connection that cannot reach catalog storage or
   administrative operations.
-- Candidates, confirmed knowledge, physical schemas, and query results stay distinct.
+- Candidates, confirmed knowledge, physical schemas, and query results stay distinct: an agent never
+  reads a candidate as confirmed, and query results never become catalog records.
 
 ## A query, end to end
 
@@ -59,6 +60,8 @@ sequenceDiagram
 ```
 
 ## Repository layout
+
+For contributors:
 
 | Module | Language | Role |
 | --- | --- | --- |

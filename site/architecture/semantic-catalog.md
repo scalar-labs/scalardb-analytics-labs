@@ -41,14 +41,15 @@ flowchart TB
 2. It finds elements and requests knowledge, receiving the confirmed Fact with its evidence, or a
    status of missing, awaiting judgement, or in conflict.
 3. It cites the snapshot and Facts with its answer.
-4. Missing knowledge goes back as feedback, which starts the next build.
+4. Missing knowledge and corrections go back as feedback. Feedback about a Fact leads the next build
+   to revise it; building new knowledge from other feedback is planned.
 
 ## Boundaries
 
 - It never runs SQL or returns rows; data checks go through the application.
 - Its storage is unreachable from user or model SQL.
-- One domain's catalog is in scope today. A domain declares the languages its readers use, and
-  texts reach other languages as translations.
+- A catalog has one domain, and domains do not yet refer to each other. A domain declares the
+  languages its readers use, and texts reach other languages as translations.
 
 ## Learn more
 

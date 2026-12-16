@@ -49,7 +49,8 @@ printf '%s\n' crm-reader-password | "$CLI" source register --workspace ./workspa
   --user reader --password-stdin
 ```
 
-The catalog keeps the source passwords, so later commands need only `CATALOG_PASSWORD`. The sample
+The catalog keeps the source passwords, so later commands need only `CATALOG_PASSWORD`. This
+tutorial leaves the Semantic Catalog at its defaults (English); the workspace is removed at the end. The sample
 accounts are read-only; use read-only accounts for your own sources too.
 
 ## 4. Look at the tables
@@ -100,7 +101,8 @@ ORDER BY revenue DESC
 {"rows":[["APAC",2,3400],["EMEA",3,3150]],"truncated":false,...}
 ```
 
-Here you wrote the SQL and chose `status = 'shipped'` yourself. The
+Here you wrote the SQL and decided yourself that only shipped orders count, which is right for this
+sample data. The
 [next tutorial](./agent-loop.md) has an agent find such rules in the Semantic Catalog.
 
 ## 6. Try a failure

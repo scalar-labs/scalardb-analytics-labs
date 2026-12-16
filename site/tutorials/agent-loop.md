@@ -12,7 +12,7 @@ The answer is **18,000 yen from two customers**. Getting there needs knowledge n
 
 | Knowledge | Without it |
 | --- | --- |
-| Cancelled and returned orders are not sales | 26,000 |
+| Cancelled and returned orders are not EC (e-commerce) sales | 26,000 |
 | Email addresses match without letter case | 6,000: `SATO@example.com` is missed |
 | An online customer and a store member are the same person when their email addresses match | No answer: nothing the tables declare links the two sources |
 
@@ -21,8 +21,8 @@ states this knowledge in prose. The catalog turns it into Facts.
 
 ```mermaid
 flowchart LR
-  shop[(shop<br/>PostgreSQL :25433)] --> sc[Semantic Catalog]
-  pos[(pos<br/>MySQL :13307)] --> sc
+  shop[(shop: online orders<br/>PostgreSQL :25433)] --> sc[Semantic Catalog]
+  pos[(pos: in-store sales and members<br/>MySQL :13307)] --> sc
   glossary[glossary.md] --> sc
   sc <-->|review| you([You, the semantics owner])
   sc --> agent[Claude Code]
@@ -53,7 +53,8 @@ scalardb-analytics workspace init --workspace ./workspace --catalog sales \
   --store-user catalog --store-password-env CATALOG_PASSWORD
 ```
 
-Give the catalog a language model:
+Give the catalog a language model before the first registration. The domain keeps the default
+language, English:
 
 ```sh
 jq '.semanticCatalog = {
@@ -85,7 +86,8 @@ export SCALARDB_ANALYTICS_WORKSPACE="$PWD/workspace"
 claude --plugin-dir <distribution>/plugins/scalardb-analytics
 ```
 
-The plugin adds four commands:
+The plugin is a Claude Code wrapper around the Query Agent Skill, which the archive also ships on its
+own as `skills/query-agent-v1/SKILL.md` for other agents. It adds four commands:
 
 | Command | Does |
 | --- | --- |
@@ -105,7 +107,8 @@ judgement confirms what checks against the data support, or what a separate mode
 the agent brings you the rest, per table,
 as they become reviewable:
 
-- items the review material suggests you consent to, one line each, to accept together;
+- items the model's review material, its summary of evidence with a suggested answer, suggests you
+  consent to, one line each, to accept together;
 - items that need your judgement, one by one, with the evidence for and against.
 
 Reply with "all OK", or say which are wrong and what is right. The agent records your answers as

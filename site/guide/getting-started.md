@@ -2,8 +2,9 @@
 
 Install the CLI, connect it to a catalog store, and run a first query.
 
-ScalarDB Analytics Labs is where the next architecture of ScalarDB Analytics is built. It installs
-on its own; nothing else from ScalarDB is needed.
+ScalarDB Analytics is Scalar's analytics product for querying data across databases. ScalarDB
+Analytics Labs builds its next architecture as one command-line application. The archive includes
+everything it needs; nothing else from ScalarDB is installed.
 
 ## Requirements
 
@@ -68,8 +69,13 @@ bin/scalardb-analytics query --workspace ./analytics-workspace --sql "SELECT 1 A
 }
 ```
 
-The CLI prints this on one line, with an `executionId` as well. `schemaVersion` is the version of
+The CLI prints this on one line, with an `executionId` that identifies the run. `schemaVersion` is the version of
 the output format. This query reads no data source yet; the tutorials register some.
+
+::: warning Before registering your own sources
+The first `source register` fixes the Semantic Catalog's primary language. Read
+[Using your own data](./your-own-data.md) before registering real databases.
+:::
 
 ## Next steps
 

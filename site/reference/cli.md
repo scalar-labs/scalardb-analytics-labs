@@ -10,7 +10,7 @@ scalardb-analytics <command> [options]
 | --- | --- |
 | Workspace | `--workspace DIR`, or the `SCALARDB_ANALYTICS_WORKSPACE` environment variable |
 | Output | One versioned JSON envelope per line on standard output |
-| Exit code | `0` success, `1` classified failure (an `error` envelope), `2` invalid usage |
+| Exit code | `0` success, `1` classified failure (an `error` envelope), `2` invalid usage (a usage message on standard error) |
 | Secrets | Passwords come from an environment variable or standard input, never from arguments, and never appear in output |
 | `--file -` | `semantic` commands read their JSON input from standard input; `query` uses `--stdin` instead |
 
@@ -89,7 +89,7 @@ at most 1,000 rows, with `truncated` set when more exist. Dates and times are IS
 
 | Command | Does |
 | --- | --- |
-| `semantic document register FILE [--resource R]` | Registers a document, such as a glossary, for the build to read and cite |
+| `semantic document register FILE [--resource R]` | Registers a document, such as a glossary, for the build to read and cite. To register a new version of the same document, pass the `inputResource` an earlier registration printed |
 | `semantic build [--watch]` | Runs the pending build tasks; `--watch` keeps running new ones |
 | `semantic tasks [--task N] [--state S]` | Lists build tasks |
 | `semantic resume N` | Retries a failed build task |
@@ -120,11 +120,13 @@ The agent normally does this. By hand:
 | --- | --- |
 | `consent` | Confirm the candidate |
 | `rejection` | Reject it |
-| `correction` | Reject it and say what is right, with `contextSummary` |
+| `correction` | Reject it; `wording` says what is right, and `contextSummary` summarizes what you were shown |
 | `unknown` | You cannot judge it |
 
-When Facts compete for the same point, `semantic review` lists a conflict; present it with
-`--kind conflict` and choose one with `semantic select`.
+When two confirmed Facts give different values at one Fact Address, such as two definitions of the
+same measure, `semantic review` lists a conflict. Present it with `--kind conflict` and keep one with
+`semantic select --fact-address <address> --fact <kept> --passed-over <other>`. Use
+`--kind retirement` for a proposal to retire a confirmed Fact.
 
 ### Read
 
@@ -134,11 +136,11 @@ state, and `--language TAG` to read in another declared language.
 | Command | Does |
 | --- | --- |
 | `semantic read [--source S [--namespace N [--table T]]] [--recursive]` | Browses sources and tables with their knowledge |
-| `semantic elements [--kind K] [--term TEXT]` | Finds elements, such as a business term |
-| `semantic knowledge --element URN [--predicate P]` | Reads what is known about an element |
+| `semantic elements [--kind K] [--term TEXT]` | Finds elements: tables, columns, and business concepts such as a measure |
+| `semantic knowledge --element URN [--predicate P]` | Reads what is known about an element, or one predicate (kind of statement) of it |
 | `semantic fact URN` | Shows a Fact with its checks, dependencies, and who confirmed it |
-| `semantic feedback --content TEXT --context TEXT` | Registers missing knowledge or a correction |
-| `semantic translate` | Translates texts queued for other languages |
+| `semantic feedback --content TEXT --context TEXT [--related-fact URN...]` | Registers missing knowledge or a correction. With a related Fact, the next `semantic build` revises it; otherwise it is recorded, and building from it is planned |
+| `semantic translate` | Translates the texts that reads in other languages queued; run it after such reads |
 | `semantic languages` | Shows the domain's languages |
 
 ## Error codes
