@@ -63,13 +63,14 @@ bin/scalardb-analytics query --workspace ./analytics-workspace --sql "SELECT 1 A
 {
   "schema": "scalardb-analytics/query-result",
   "schemaVersion": "1",
+  "executionId": "...",
   "fields": [{ "name": "answer", "type": "Int(32, true)", "nullable": true, "children": [] }],
   "rows": [[1]],
   "truncated": false
 }
 ```
 
-The CLI prints this on one line, with an `executionId` that identifies the run. `schemaVersion` is the version of
+The CLI prints this on one line. `executionId` identifies the run, and error envelopes carry it too. `schemaVersion` is the version of
 the output format. This query reads no data source yet; the tutorials register some.
 
 ::: warning Before registering your own sources

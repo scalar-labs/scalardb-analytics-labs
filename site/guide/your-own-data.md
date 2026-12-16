@@ -8,9 +8,9 @@ What to set up before pointing the CLI at real databases, and what leaves your e
 | --- | --- |
 | Catalog store | A dedicated PostgreSQL database, with access limited like the sources themselves |
 | Source accounts | A read-only account per source, limited to the data meant for analysis |
-| Language model | A signed-in Claude Code or Codex CLI, set in `workspace.json` before the first `source register` |
-| Languages | `languages` in `workspace.json`, also before the first `source register` |
-| User policy | Check it with `semantic policy check`; a new catalog starts with `auto` |
+| Language model | A signed-in Claude Code or Codex CLI, set in `workspace.json` before the first `semantic build`; it can change later |
+| Languages | `languages` in `workspace.json` before the first `source register`; the primary one cannot change later |
+| User policy | A new catalog starts with `auto`; `semantic policy check PRESET` shows the current policy and what switching would change |
 | Model input | Decide whether value samples may reach the model; they do not by default |
 
 ## Catalog store
@@ -21,6 +21,12 @@ who can read the store database directly can read them. Restrict access to it as
 sources.
 
 The store user needs to create schemas and tables: the catalogs create them on first use.
+
+## Checks against the data
+
+Checks read a sample of each table: `sampleSize` rows (100,000 by default), drawn at random from a scan
+of the whole table, within `constructionQueryTimeLimitSeconds` (60). Both are settings under
+`semanticCatalog`. A check that holds on the sample is a signal, not a proof.
 
 ## Source accounts
 
@@ -49,7 +55,7 @@ knowledge, so cost grows with the number of tables.
 | Sent | Setting |
 | --- | --- |
 | Table and column names, types, and declared constraints | Always |
-| Documents you register, such as a glossary | Always |
+| Documents you register with `semantic document register FILE`, such as a Markdown glossary | Always |
 | Row counts, null ratios, and distinct counts over a sample | `modelInput.countStatistics`, on by default |
 | Up to five distinct values per column | `modelInput.valueSamples`, off by default |
 
@@ -60,10 +66,12 @@ Query results are never sent to the model by the CLI; the Query Agent you run se
 A catalog's Semantic Catalog is called its **domain**: one per workspace. The domain is created by
 the first command that uses the Semantic Catalog, usually the first `source register`. Its primary
 language, which descriptions are recorded in, is fixed from then on. It is `primaryLanguage`, or the
-first entry of `languages`; without either, English.
+first entry of `languages`; without either, English. To use another primary language later, create a
+new catalog with another `--catalog` name. Other entries of `languages` can be added later.
 
-Readers of the other languages get translations: a read in another language queues texts, and
-`semantic translate` translates them with the language model.
+Readers of the other languages get translations. A read with `--language` returns texts not yet
+translated as `pending` and queues them; `semantic translate` translates the queue with the language
+model.
 
 ## workspace.json
 
@@ -91,7 +99,7 @@ Readers of the other languages get translations: a read in another language queu
 | Preset | Machine judgement confirms |
 | --- | --- |
 | `full-auto` | Every candidate |
-| `auto` (default) | Candidates that deterministic checks fully support, and those a separate model call adopts; the rest go to review |
+| `auto` (default) | Candidates that checks against the data fully support. For the rest, a separate call to the configured model either adopts the candidate or sends it to review with its evidence and a suggested answer |
 | `manual` | Nothing; every candidate goes to review |
 
 ```sh

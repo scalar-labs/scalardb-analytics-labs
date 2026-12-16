@@ -50,7 +50,8 @@ printf '%s\n' crm-reader-password | "$CLI" source register --workspace ./workspa
 ```
 
 The catalog keeps the source passwords, so later commands need only `CATALOG_PASSWORD`. This
-tutorial leaves the Semantic Catalog at its defaults (English); the workspace is removed at the end. The sample
+tutorial leaves the Semantic Catalog at its defaults (English); cleaning up removes the sample catalog
+store and everything in it. The sample
 accounts are read-only; use read-only accounts for your own sources too.
 
 ## 4. Look at the tables
@@ -100,6 +101,9 @@ ORDER BY revenue DESC
 ```json
 {"rows":[["APAC",2,3400],["EMEA",3,3150]],"truncated":false,...}
 ```
+
+The cast keeps `revenue` a 64-bit integer, which the JSON prints as a number; a sum of `BIGINT` is
+otherwise a 128-bit decimal, printed as a string.
 
 Here you wrote the SQL and decided yourself that only shipped orders count, which is right for this
 sample data. The

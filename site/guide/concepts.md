@@ -35,8 +35,8 @@ flowchart TB
 2. **Build** knowledge. The Semantic Catalog infers candidates from metadata, data, documents, and a
    language model.
 3. **Review** the candidates. As far as the user policy allows, machine judgement confirms what
-   checks against the data or a separate model call judge sound; the semantics owner decides the
-   rest.
+   checks against the data or a separate call to the configured model judge sound. The model sends
+   the rest to the semantics owner with review material: the evidence and a suggested answer.
 4. **Ask**. The Query Agent reads confirmed knowledge, composes SQL, and runs it in the Query
    Engine.
 5. **Feed back**. The agent registers knowledge it found missing, and corrections. A correction to a
@@ -58,11 +58,11 @@ flowchart TB
 
 | Term | Meaning |
 | --- | --- |
-| Domain | A catalog's Semantic Catalog; one per workspace, with its own policy and languages |
+| Domain | A catalog's Semantic Catalog, with its own policy and languages; workspaces that name the same catalog share it |
 | Fact | One claim, such as "an order counts as a sale unless it is cancelled or returned" |
 | Candidate | A Fact a build proposed and nobody has confirmed yet |
 | Confirmed | Adopted by machine judgement or by the semantics owner's consent; adopted, not proven |
-| Semantics owner's answers | Recorded as the person running the CLI; callers are not authenticated yet |
+| Semantics owner's answers | Recorded as the person running the CLI. Callers are not authenticated yet, so anyone who can run the CLI on the workspace can answer; the Query Agent Skill tells the agent to record only your answers |
 | Generator | The build step that proposes one kind of Fact |
 | User policy | How much machine judgement may confirm: `full-auto` (everything), `auto` (the default: what checks or a model judge sound), or `manual` (nothing) |
 | Fact Address | The point a Fact answers: an element (a table, column, or business term) and a predicate (what is said about it). Two confirmed Facts at one address are a conflict |
@@ -83,7 +83,7 @@ An agent could read a glossary directly. The catalog adds what a prompt cannot:
 | Prose the agent interprets anew on every question | Facts tied to tables and columns, checked against the data |
 | No record of who agreed to it | Each Fact confirmed by policy or by the semantics owner, with its evidence |
 | Changes silently between questions | One Catalog Snapshot per question, cited with the answer |
-| Gaps go unnoticed | The agent reports missing knowledge instead of guessing, and it is recorded |
+| Gaps go unnoticed | The agent is instructed to report missing knowledge instead of guessing, and the report is recorded |
 
 ## What machine judgement can check
 
@@ -98,8 +98,10 @@ An agent could read a glossary directly. The catalog adds what a prompt cannot:
 
 - Confirmed knowledge is adopted, not proven. Under `auto`, a model call can confirm without a person.
 - Checks against the data run on a sample of each table (100,000 rows by default).
-- The agent's behavior, such as citing and reporting gaps instead of guessing, comes from the
-  packaged Query Agent Skill's instructions; citations are what the agent reports.
+- The agent's behavior, such as citing, reporting gaps instead of guessing, and recording only your
+  answers, comes from the packaged Query Agent Skill's instructions; citations are what the agent
+  reports.
+- There is no command to remove a registered source yet.
 - Every registered source is attached when a query starts, so an unreachable source fails the query.
 
 ## How a command runs

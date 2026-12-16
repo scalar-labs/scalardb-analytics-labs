@@ -90,14 +90,14 @@ at most 1,000 rows, with `truncated` set when more exist. Dates and times are IS
 | Command | Does |
 | --- | --- |
 | `semantic document register FILE [--resource R]` | Registers a document, such as a glossary, for the build to read and cite. To register a new version of the same document, pass the `inputResource` an earlier registration printed |
-| `semantic build [--watch]` | Runs the pending build tasks; `--watch` keeps running new ones |
+| `semantic build [--watch]` | Runs the pending build tasks and returns; `--watch` keeps running new ones until `Ctrl-C`, which stops after the current task (a second `Ctrl-C` stops at once). Interrupted tasks run again next time |
 | `semantic tasks [--task N] [--state S]` | Lists build tasks |
 | `semantic resume N` | Retries a failed build task |
 | `semantic review` | Lists the items awaiting review, with their review material |
 | `semantic present --kind K --fact URN... --context TEXT` | Records that items were presented for judgement |
 | `semantic answer --file FILE` | Submits consent, rejection, or corrections |
 | `semantic select --fact-address URN --fact URN --passed-over URN... --wording TEXT` | Resolves a conflict |
-| `semantic policy check PRESET` | Shows what changing to a preset would do |
+| `semantic policy check PRESET` | Shows the current policy and what switching to `PRESET` would change |
 | `semantic policy set PRESET --reason TEXT` | Sets the user policy: `full-auto`, `auto` (default), or `manual`; see [User policy](../guide/your-own-data.md#user-policy) |
 
 ### Review by hand
@@ -105,8 +105,9 @@ at most 1,000 rows, with `truncated` set when more exist. Dates and times are IS
 The agent normally does this. By hand:
 
 1. `semantic review` lists the items awaiting review, each with its Fact URN and evidence.
-2. `semantic present --kind confirmation --fact <urn>... --context "..."` records that you are
-   judging them, and prints a `presentation` number.
+2. `semantic present --kind confirmation --fact <urn>... --context "..."` records what you were shown,
+   and prints a `presentation` number. It is optional; an answer that cites it records what you
+   judged.
 3. `semantic answer --file answers.json` records the answers:
 
 ```json
@@ -125,8 +126,8 @@ The agent normally does this. By hand:
 
 When two confirmed Facts give different values at one Fact Address, such as two definitions of the
 same measure, `semantic review` lists a conflict. Present it with `--kind conflict` and keep one with
-`semantic select --fact-address <address> --fact <kept> --passed-over <other>`. Use
-`--kind retirement` for a proposal to retire a confirmed Fact.
+`semantic select --fact-address <address> --fact <kept> --passed-over <other>`. The build proposes retiring a confirmed Fact when its basis changes, such as a dropped column; review
+lists such proposals, and you present them with `--kind retirement`.
 
 ### Read
 

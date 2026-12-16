@@ -53,7 +53,7 @@ scalardb-analytics workspace init --workspace ./workspace --catalog sales \
   --store-user catalog --store-password-env CATALOG_PASSWORD
 ```
 
-Give the catalog a language model before the first registration. The domain keeps the default
+Give the catalog a language model; the build in step 4 needs it. The domain keeps the default
 language, English:
 
 ```sh
@@ -82,7 +82,7 @@ Each registration queues build tasks for the catalog; the build in step 4 runs t
 ## 3. Start the agent
 
 ```sh
-export SCALARDB_ANALYTICS_WORKSPACE="$PWD/workspace"
+export SCALARDB_ANALYTICS_WORKSPACE="$PWD/workspace"   # the CLI's default --workspace
 claude --plugin-dir <distribution>/plugins/scalardb-analytics
 ```
 
@@ -103,8 +103,8 @@ own as `skills/query-agent-v1/SKILL.md` for other agents. It adds four commands:
 ```
 
 The agent runs `semantic build --watch` in the background. Under the default `auto` policy, machine
-judgement confirms what checks against the data support, or what a separate model call judges sound;
-the agent brings you the rest, per table,
+judgement confirms what checks against the data support, and a separate call to the model adopts what
+it judges sound; the agent brings you the rest, per table,
 as they become reviewable:
 
 - items the model's review material, its summary of evidence with a suggested answer, suggests you
@@ -112,7 +112,7 @@ as they become reviewable:
 - items that need your judgement, one by one, with the evidence for and against.
 
 Reply with "all OK", or say which are wrong and what is right. The agent records your answers as
-the semantics owner's.
+the semantics owner's with the commands in [Review by hand](../reference/cli.md#review-by-hand).
 
 New items appear for a while, because confirmed knowledge lets further steps run. The review is
 done when nothing awaits review and the build is idle.
