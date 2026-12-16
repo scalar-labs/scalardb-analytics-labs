@@ -71,6 +71,9 @@ To try the whole flow against local sample databases, follow the
 [agent-loop runbook](examples/agent-loop/README.md) adds the Semantic Catalog: an AI agent builds
 it, has it reviewed, and answers a business question with cited SQL.
 
+To browse the catalog, review it, and talk with an AI agent in a browser, run
+`bin/scalardb-analytics serve --workspace ./analytics-workspace` and open the URL it prints.
+
 See [`application/README.md`](application/README.md) for workspace initialization, source
 registration, metadata discovery, SQL input modes, time limits, and the packaged Query Agent Skill.
 

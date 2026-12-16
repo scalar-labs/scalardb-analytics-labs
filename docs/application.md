@@ -88,8 +88,8 @@ what is needed to resume.
 | Automate SQL | Script, CI, job | Non-interactive CLI |
 | Explore SQL interactively | Data engineer, analyst | **[Planned]** Embedded SQL shell |
 | Run SQL from existing tools | SQL client, BI, IDE | **[Planned]** Flight SQL |
-| Manage data sources and the Physical Catalog | Administrator, data engineer | CLI; **[Planned]** Web UI |
-| Construct, review, and correct the Semantic Catalog | Semantics owner | CLI; **[Planned]** Web UI |
+| Manage data sources and the Physical Catalog | Administrator, data engineer | CLI; Web UI for reading |
+| Construct, review, and correct the Semantic Catalog | Semantics owner | CLI; Web UI |
 | Query with semantic knowledge | Query Agent | CLI and Agent Skill |
 
 The product runs in one of two launch profiles. Both use the same components, application services,
@@ -101,9 +101,10 @@ and persistence formats.
   explicitly, and then stops the runtime and exits. Construction state persists in the workspace, so
   a later invocation can review, decide, and resume without a long-running process. The one
   exception is the watching mode of running build tasks below, which runs until interrupted.
-- **[Planned]** **Local workspace** keeps one foreground process with the workspace open and exposes
-  REST, gRPC, and Flight SQL on loopback, for the Web UI and external SQL clients. It is not a
-  remote or multi-user server.
+- **Local workspace** keeps one foreground process with the workspace open, `serve`, and serves the
+  Web UI and its JSON API on loopback (see
+  [`design/web-ui-transport.md`](design/web-ui-transport.md)). **[Planned]** It also exposes gRPC
+  and Flight SQL, for external SQL clients. It is not a remote or multi-user server.
 
 **[Planned]** Versioned protobuf over gRPC is the programmatic management contract, and the Web UI
 uses the same contract through a REST mapping. Flight SQL is the canonical external SQL protocol.
@@ -126,9 +127,16 @@ and a way to trace the Catalog Snapshot and Facts used.
 For the Semantic Catalog, the CLI exposes registration, exploration, build tasks and their status,
 candidate review, decisions, corrections, and feedback as automatable, machine-readable operations,
 one command per read or operation of the Semantic Catalog's public API (see
-[`../application/README.md`](../application/README.md#standalone-cli)). **[Planned]** The Web UI
-lets a person compare candidates, validation results, conflicts, applicability, and impact before
-deciding. It owns no state transitions or decision rules of its own.
+[`../application/README.md`](../application/README.md#standalone-cli)). The Web UI shows
+the catalog along its hierarchy, the build tasks, and the review list with each item's review
+material, and takes the semantics owner's answers and conflict choices through the same commands.
+It owns no state transitions or decision rules of its own. **[Planned]** It lets a person compare
+validation results, applicability, and impact before deciding.
+
+The Web UI also lets a person talk with an AI agent beside the catalog. The agent is an external
+agent host reached through an agent adapter, Claude Code first, and uses the CLI through the Agent
+Skill as any Query Agent does (see
+[`design/web-ui-agent-adapter.md`](design/web-ui-agent-adapter.md)).
 
 Running Semantic Catalog build tasks (`semantic build`, see
 [`../application/README.md`](../application/README.md#standalone-cli)) has two modes:
@@ -137,7 +145,7 @@ Running Semantic Catalog build tasks (`semantic build`, see
   none remain, and exits. Scripts and CI use this mode.
 - A watching mode runs with no timeout until interrupted, picking up build tasks as answers and
   observations from other processes create them. An agent reviewing with the semantics owner keeps
-  one running in the background. The first interrupt stops it after the current build task; a
+  one running in the background, and the Web UI starts and stops one inside `serve`. The first interrupt stops it after the current build task; a
   second stops it at once, and the task left `running` returns to `created` when the next run
   starts.
 
@@ -181,7 +189,7 @@ the separation between producing and confirming knowledge rests on the agents an
 permits and is not enforced.
 
 Today no caller is authenticated and no agent has a name of its own: every call is made as the
-person running the CLI, who is recorded as the deciding party of answers and conflict resolutions,
+person running the CLI, or `serve` for the Web UI, who is recorded as the deciding party of answers and conflict resolutions,
 with `unauthenticated-local-user` as the authority-check reference, and as the registrant of
 feedback. That an agent never answers for the owner rests on the Agent Skill alone.
 

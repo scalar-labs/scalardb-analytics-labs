@@ -10,6 +10,9 @@ uses calendar versioning in the form `YYYY.M.D`, the release date without zero p
 ### Added
 
 - `source register --file` registers a data source of any connector by its name and options as JSON.
+- Web UI, served for a workspace by `scalardb-analytics serve` on `127.0.0.1`, to browse the
+  catalog and its build tasks, run the watching build, answer the review list, run queries, and
+  talk with an AI agent through Claude Code or a configured agent command.
 
 ### Fixed
 

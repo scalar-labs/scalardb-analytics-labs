@@ -239,3 +239,33 @@ and `SCALARDB_ANALYTICS_WORKSPACE` exported, and drive the workflows with
 its arguments unchanged. `/scalardb-analytics:build` runs the watching build in the background and
 watches its output with Claude Code's `Monitor` tool through `bin/review-notifications`, so a build
 event that raises the number of items awaiting review wakes the agent.
+
+## Web UI
+
+`serve` keeps one foreground process with the workspace open and serves the Web UI on
+`127.0.0.1` until interrupted. It prints one `scalardb-analytics/serve` line with the `url` to
+open:
+
+```console
+scalardb-analytics serve --workspace ./analytics-workspace
+scalardb-analytics serve --workspace ./analytics-workspace --port 0 --agent none
+```
+
+The Web UI shows the catalog along its hierarchy with each element's knowledge, the build tasks,
+and the review list with each item's review material. It starts and stops a watching build inside
+the process, takes the semantics owner's answers and conflict choices, and runs queries. Each of
+these runs the same CLI command and shows its envelope, and every answer is recorded as the person
+running `serve` (see [`../docs/design/web-ui-transport.md`](../docs/design/web-ui-transport.md)).
+`--port` defaults to `7466`; `0` picks a free port.
+
+A pane beside every screen talks with an AI agent, selected with `--agent` (see
+[`../docs/design/web-ui-agent-adapter.md`](../docs/design/web-ui-agent-adapter.md)):
+
+| `--agent` | Agent |
+| --- | --- |
+| `claude` (default) | A signed-in `claude` on `PATH`, run with the distribution's plugin; `--agent-model` picks its model and `--agent-plugin-dir` the plugin outside the distribution |
+| `command` | The shell command `--agent-command`, run once per turn: it reads the message on stdin and writes `scalardb-analytics/agent-event` JSON lines |
+| `none` | No agent pane |
+
+When the agent registers a review presentation, the conversation links to the review screen, where
+the person answers as themselves.
