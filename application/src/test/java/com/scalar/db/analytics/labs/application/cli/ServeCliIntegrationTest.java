@@ -152,18 +152,8 @@ class ServeCliIntegrationTest {
         workspace.toString(),
         "--name",
         "warehouse",
-        "--type",
-        "postgresql",
-        "--host",
-        POSTGRES.getHost(),
-        "--port",
-        Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
-        "--database",
-        POSTGRES.getDatabaseName(),
-        "--user",
-        POSTGRES.getUsername(),
-        "--password-env",
-        "POSTGRES_PASSWORD");
+        "--file",
+        postgresSourceFile().toString());
 
     var agent = temporaryDirectory.resolve("agent.sh");
     Files.writeString(agent, AGENT);
@@ -344,6 +334,24 @@ class ServeCliIntegrationTest {
     var missing = get("/api/semantic/tasks?task=999999");
     assertThat(missing.statusCode()).isEqualTo(404);
     assertThat(json(missing).get("code").textValue()).isEqualTo("NOT_FOUND");
+  }
+
+  private Path postgresSourceFile() throws Exception {
+    var sourceFile = temporaryDirectory.resolve("warehouse.json");
+    Files.writeString(
+        sourceFile,
+        """
+        {"connector": "postgresql",
+         "options": {"host": "%s", "port": %d, "database": "%s", "user": "%s",
+                     "password": "%s"}}
+        """
+            .formatted(
+                POSTGRES.getHost(),
+                POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
+                POSTGRES.getDatabaseName(),
+                POSTGRES.getUsername(),
+                POSTGRES_PASSWORD));
+    return sourceFile;
   }
 
   private JsonNode awaitReviewItem(String predicate) throws Exception {

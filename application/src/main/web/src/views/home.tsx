@@ -258,25 +258,37 @@ export function HomeView() {
                 <Failure error={sources.error} />
               </div>
             ) : (
-              (sources.data?.sources ?? []).map((source) => (
-                <div
-                  key={source.name}
-                  className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3.5 gap-y-0.5 border-t border-line-soft px-[18px] py-3 first:border-t-0"
-                >
-                  <span className="font-semibold">{source.name}</span>
-                  <span className="text-xs text-muted">
-                    {SOURCE_TYPES[source.type] ?? source.type}
-                  </span>
-                  <span className="text-xs text-muted">
-                    {source.username ? t("home.user", { name: source.username }) : ""}
-                  </span>
-                  <span className="col-span-2 col-start-2 font-mono text-xs break-all text-muted">
-                    {source.host}
-                    {source.port !== undefined && `:${source.port}`}
-                    {source.database && `/${source.database}`}
-                  </span>
-                </div>
-              ))
+              (sources.data?.sources ?? []).map((source) => {
+                const option = (name: string) => {
+                  const value = source.options[name];
+                  return typeof value === "string" || typeof value === "number"
+                    ? String(value)
+                    : undefined;
+                };
+                const host = option("host");
+                const port = option("port");
+                const database = option("database");
+                const user = option("user");
+                return (
+                  <div
+                    key={source.name}
+                    className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3.5 gap-y-0.5 border-t border-line-soft px-[18px] py-3 first:border-t-0"
+                  >
+                    <span className="font-semibold">{source.name}</span>
+                    <span className="text-xs text-muted">
+                      {SOURCE_TYPES[source.connector] ?? source.connector}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {user ? t("home.user", { name: user }) : ""}
+                    </span>
+                    <span className="col-span-2 col-start-2 font-mono text-xs break-all text-muted">
+                      {host}
+                      {port && `:${port}`}
+                      {database && `/${database}`}
+                    </span>
+                  </div>
+                );
+              })
             )}
           </Card>
         </div>

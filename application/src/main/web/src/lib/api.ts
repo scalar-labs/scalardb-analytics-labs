@@ -194,14 +194,8 @@ export type BuildStatus = {
   lines: { sequence: number; output: Record<string, unknown> }[];
 };
 
-export type Source = {
-  name: string;
-  type: string;
-  host?: string;
-  port?: number;
-  database?: string;
-  username?: string;
-};
+/** A registered data source: its connector and the options whose values are not secret. */
+export type Source = { name: string; connector: string; options: Record<string, unknown> };
 
 export type QueryResult = {
   fields: { name: string; type: string }[];
