@@ -17,7 +17,10 @@ import java.util.Map;
  * @param options the connection options whose values are not secret
  */
 public record DataSourceDescriptor(
-    String catalogName, String name, String connector, Map<String, String> options) {
+    String catalogName,
+    String name,
+    String connector,
+    Map<String, DataSourceRegistration.Value> options) {
   public DataSourceDescriptor {
     options = Collections.unmodifiableMap(new LinkedHashMap<>(options));
   }

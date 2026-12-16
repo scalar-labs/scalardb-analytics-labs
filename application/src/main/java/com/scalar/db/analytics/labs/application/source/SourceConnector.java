@@ -12,7 +12,7 @@ import com.scalar.db.analytics.labs.connector.ListedNamespace;
 import com.scalar.db.analytics.labs.connector.ListedTable;
 import com.scalar.db.analytics.labs.connector.TableMetadataResult;
 import com.scalar.db.analytics.labs.connector.TableRecord;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,11 +45,12 @@ public final class SourceConnector implements AutoCloseable {
    * @throws ApplicationFailure classified by the connector error, such as {@code
    *     DATA_SOURCE_UNREACHABLE}
    */
-  public static SourceConnector open(ConnectorLibrary library, DataSourceConnection connection) {
+  public static SourceConnector open(
+      ConnectorLibrary library, DataSourceRegistration registration) {
     try {
       return new SourceConnector(
           library.openDataSource(
-              connection.connector(), connection.revealedOptions(), CONNECTION_TIMEOUT));
+              registration.connector(), registration.connectorOptions(), CONNECTION_TIMEOUT));
     } catch (ConnectorException e) {
       throw failure(e);
     }

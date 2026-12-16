@@ -116,26 +116,37 @@ class PhysicalCatalogTest {
 
   @Test
   void registersAndResolvesSourcesByConnectorNameAndOptions() {
-    var registered = catalog.registerDataSource(catalogName, "crm", connectorConnection());
+    var registered = catalog.registerDataSource(catalogName, "crm", connectorRegistration());
 
     assertThat(registered)
         .isEqualTo(
             new DataSourceDescriptor(
                 catalogName,
                 "crm",
-                "salesforce",
-                Map.of("login_url", "https://login.salesforce.com", "client_id", "app")));
+                "example",
+                Map.of(
+                    "host",
+                    text("example.com"),
+                    "port",
+                    new DataSourceRegistration.Value.IntegerValue(8443),
+                    "verbose",
+                    new DataSourceRegistration.Value.BooleanValue(true))));
     assertThat(catalog.findDataSource(catalogName, "crm")).contains(registered);
     assertThat(catalog.findDataSource(catalogName, "missing")).isEmpty();
     assertThat(catalog.listDataSources(catalogName)).containsExactly(registered);
-    var resolved = catalog.resolveConnection(catalogName, "crm").orElseThrow();
-    assertThat(resolved.connector()).isEqualTo("salesforce");
-    assertThat(resolved.revealedOptions())
-        .containsEntry("refresh_token", CONNECTOR_SECRET)
-        .containsEntry("client_id", "app");
-    assertThat(resolved.options().get("refresh_token"))
-        .isInstanceOf(DataSourceConnection.OptionValue.Hidden.class);
-    assertThat(catalog.resolveConnection(catalogName, "missing")).isEmpty();
+    // The stored registration reads back with every value in its form.
+    var resolved = catalog.resolveRegistration(catalogName, "crm").orElseThrow();
+    assertThat(resolved.connector()).isEqualTo("example");
+    assertThat(resolved.plainOptions()).isEqualTo(registered.options());
+    assertThat(resolved.options().get("token"))
+        .isInstanceOf(DataSourceRegistration.Option.Hidden.class);
+    assertThat(resolved.connectorOptions())
+        .containsExactly(
+            Map.entry("host", "example.com"),
+            Map.entry("port", "8443"),
+            Map.entry("verbose", "true"),
+            Map.entry("token", CONNECTOR_SECRET));
+    assertThat(catalog.resolveRegistration(catalogName, "missing")).isEmpty();
     assertNoSecret(registered.toString() + resolved.toString());
   }
 
@@ -151,35 +162,37 @@ class PhysicalCatalogTest {
                 "mysql",
                 Map.of(
                     "host",
-                    MYSQL_SOURCE.getHost(),
+                    text(MYSQL_SOURCE.getHost()),
                     "port",
-                    Integer.toString(MYSQL_SOURCE.getMappedPort(MYSQL_PORT)),
+                    new DataSourceRegistration.Value.IntegerValue(
+                        MYSQL_SOURCE.getMappedPort(MYSQL_PORT)),
                     "user",
-                    MYSQL_USER,
+                    text(MYSQL_USER),
                     "tinyint1_as_boolean",
-                    "true")),
+                    new DataSourceRegistration.Value.BooleanValue(true))),
             new DataSourceDescriptor(
                 catalogName,
                 "warehouse",
                 "postgresql",
                 Map.of(
                     "host",
-                    POSTGRES_SOURCE.getHost(),
+                    text(POSTGRES_SOURCE.getHost()),
                     "port",
-                    Integer.toString(
+                    new DataSourceRegistration.Value.IntegerValue(
                         POSTGRES_SOURCE.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)),
                     "database",
-                    POSTGRES_SOURCE.getDatabaseName(),
+                    text(POSTGRES_SOURCE.getDatabaseName()),
                     "user",
-                    POSTGRES_SOURCE.getUsername())));
-    assertThat(catalog.resolveConnection(catalogName, "warehouse").orElseThrow().revealedOptions())
+                    text(POSTGRES_SOURCE.getUsername()))));
+    assertThat(
+            catalog.resolveRegistration(catalogName, "warehouse").orElseThrow().connectorOptions())
         .containsEntry("password", POSTGRES_SOURCE_PASSWORD);
-    assertThat(catalog.resolveConnection(catalogName, "crm").orElseThrow().revealedOptions())
+    assertThat(catalog.resolveRegistration(catalogName, "crm").orElseThrow().connectorOptions())
         .containsEntry("password", MYSQL_SOURCE_PASSWORD)
         .doesNotContainKey("database");
     // A name taken in the upstream catalog is not registered again.
     assertThatThrownBy(
-            () -> catalog.registerDataSource(catalogName, "warehouse", connectorConnection()))
+            () -> catalog.registerDataSource(catalogName, "warehouse", connectorRegistration()))
         .isInstanceOfSatisfying(
             PhysicalCatalogException.class,
             e -> assertThat(e.error()).isInstanceOf(PhysicalCatalogError.AlreadyExists.class));
@@ -188,7 +201,7 @@ class PhysicalCatalogTest {
   @Test
   void refusesRegistrationIntoAMissingCatalog() {
     assertThatThrownBy(
-            () -> catalog.registerDataSource("missing_catalog", "crm", connectorConnection()))
+            () -> catalog.registerDataSource("missing_catalog", "crm", connectorRegistration()))
         .isInstanceOfSatisfying(
             PhysicalCatalogException.class,
             e -> assertThat(e.error()).isInstanceOf(PhysicalCatalogError.InvalidRequest.class));
@@ -227,14 +240,14 @@ class PhysicalCatalogTest {
 
   @Test
   void keepsStateInTheStoreAcrossCatalogInstances() {
-    var registered = catalog.registerDataSource(catalogName, "crm", connectorConnection());
+    var registered = catalog.registerDataSource(catalogName, "crm", connectorRegistration());
     catalog.close();
 
     catalog = PhysicalCatalog.start(storeSettings());
 
     assertThat(catalog.findDataSource(catalogName, "crm")).contains(registered);
-    assertThat(catalog.resolveConnection(catalogName, "crm").orElseThrow().revealedOptions())
-        .containsEntry("refresh_token", CONNECTOR_SECRET);
+    assertThat(catalog.resolveRegistration(catalogName, "crm").orElseThrow().connectorOptions())
+        .containsEntry("token", CONNECTOR_SECRET);
   }
 
   @Test
@@ -283,9 +296,10 @@ class PhysicalCatalogTest {
 
   @Test
   void reportsDuplicateRegistration() {
-    catalog.registerDataSource(catalogName, "crm", connectorConnection());
+    catalog.registerDataSource(catalogName, "crm", connectorRegistration());
 
-    assertThatThrownBy(() -> catalog.registerDataSource(catalogName, "crm", connectorConnection()))
+    assertThatThrownBy(
+            () -> catalog.registerDataSource(catalogName, "crm", connectorRegistration()))
         .isInstanceOfSatisfying(
             PhysicalCatalogException.class,
             e -> assertThat(e.error()).isInstanceOf(PhysicalCatalogError.AlreadyExists.class));
@@ -341,14 +355,24 @@ class PhysicalCatalogTest {
         STORE.getJdbcUrl(), Optional.of(STORE.getUsername()), Secret.of(STORE.getPassword()));
   }
 
-  private static DataSourceConnection connectorConnection() {
-    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
+  /** A registration with an option of every form and a secret one. */
+  private static DataSourceRegistration connectorRegistration() {
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", new DataSourceRegistration.Option.Plain(text("example.com")));
     options.put(
-        "login_url", new DataSourceConnection.OptionValue.Plain("https://login.salesforce.com"));
-    options.put("client_id", new DataSourceConnection.OptionValue.Plain("app"));
+        "port",
+        new DataSourceRegistration.Option.Plain(
+            new DataSourceRegistration.Value.IntegerValue(8443)));
     options.put(
-        "refresh_token", new DataSourceConnection.OptionValue.Hidden(Secret.of(CONNECTOR_SECRET)));
-    return new DataSourceConnection("salesforce", options);
+        "verbose",
+        new DataSourceRegistration.Option.Plain(
+            new DataSourceRegistration.Value.BooleanValue(true)));
+    options.put("token", new DataSourceRegistration.Option.Hidden(Secret.of(CONNECTOR_SECRET)));
+    return new DataSourceRegistration("example", options);
+  }
+
+  private static DataSourceRegistration.Value text(String value) {
+    return new DataSourceRegistration.Value.StringValue(value);
   }
 
   /**

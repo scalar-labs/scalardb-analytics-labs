@@ -4,7 +4,6 @@
  */
 package com.scalar.db.analytics.labs.application;
 
-import com.scalar.db.analytics.labs.connector.ConnectorDescription;
 import com.scalar.db.analytics.labs.connector.ConnectorException;
 import com.scalar.db.analytics.labs.connector.ConnectorLibrary;
 import com.scalar.db.analytics.labs.duckdb.DuckDbQueryEngine;
@@ -20,7 +19,6 @@ import com.scalar.db.analytics.labs.query.QueryEngineException;
 import com.scalar.db.analytics.labs.query.QueryError;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -91,29 +89,23 @@ public final class ApplicationRuntime implements AutoCloseable {
     if (!dataSources.isEmpty()) {
       // The extension uses the library initialized in the process when it loads, so the runtime
       // initializes it first and keeps the settings and the shutdown.
-      final ConnectorLibrary library;
       try {
-        library = connectorLibrary();
+        connectorLibrary();
       } catch (ConnectorException | IOException e) {
         throw new QueryEngineException(
             UUID.randomUUID().toString(),
             new QueryError.InitializationFailed("The connector API library could not be loaded."));
       }
-      var descriptions = library.connectorDescriptions();
       for (var dataSource : dataSources) {
-        var connection =
+        var registration =
             physicalCatalog
-                .resolveConnection(catalogName, dataSource.name())
+                .resolveRegistration(catalogName, dataSource.name())
                 .orElseThrow(
                     () ->
                         new PhysicalCatalogException(
                             new PhysicalCatalogError.OperationFailed(
                                 "A data source was removed while the Query Engine started.")));
-        // A Connector the package does not carry fails to attach in the extension, which names it.
-        var description =
-            descriptions.getOrDefault(
-                connection.connector(), new ConnectorDescription(connection.connector(), Map.of()));
-        attachments.add(ConnectorPath.attachment(dataSource.name(), connection, description));
+        attachments.add(ConnectorPath.attachment(dataSource.name(), registration));
       }
     }
     var engine = new DuckDbQueryEngine(nativeCatalogProvider(physicalCatalog), attachments);

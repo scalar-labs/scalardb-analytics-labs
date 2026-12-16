@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.scalar.db.analytics.labs.application.ApplicationRuntime;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import com.scalar.db.analytics.labs.physical.PhysicalCatalogSettings;
 import com.scalar.db.analytics.labs.physical.Secret;
 import com.scalar.db.analytics.labs.semantic.ConstructionSql;
@@ -124,27 +124,31 @@ class EngineConstructionSqlIntegrationTest {
                 Secret.of(STORE.getPassword())));
     var catalog = runtime.physicalCatalog();
     catalog.createCatalog(catalogName);
-    var warehouse = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
-    warehouse.put("host", plain(POSTGRES.getHost()));
+    var warehouse = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    warehouse.put("host", text(POSTGRES.getHost()));
+    warehouse.put("port", integer(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)));
+    warehouse.put("database", text(POSTGRES.getDatabaseName()));
+    warehouse.put("user", text(POSTGRES.getUsername()));
     warehouse.put(
-        "port",
-        plain(Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT))));
-    warehouse.put("database", plain(POSTGRES.getDatabaseName()));
-    warehouse.put("user", plain(POSTGRES.getUsername()));
-    warehouse.put(
-        "password", new DataSourceConnection.OptionValue.Hidden(Secret.of(POSTGRES_PASSWORD)));
+        "password", new DataSourceRegistration.Option.Hidden(Secret.of(POSTGRES_PASSWORD)));
     catalog.registerDataSource(
-        catalogName, "warehouse", new DataSourceConnection("postgresql", warehouse));
-    var crm = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
-    crm.put("host", plain(MYSQL.getHost()));
-    crm.put("port", plain(Integer.toString(MYSQL.getMappedPort(MYSQL_PORT))));
-    crm.put("user", plain(MYSQL_USER));
-    crm.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(MYSQL_PASSWORD)));
-    catalog.registerDataSource(catalogName, "crm", new DataSourceConnection("mysql", crm));
+        catalogName, "warehouse", new DataSourceRegistration("postgresql", warehouse));
+    var crm = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    crm.put("host", text(MYSQL.getHost()));
+    crm.put("port", integer(MYSQL.getMappedPort(MYSQL_PORT)));
+    crm.put("user", text(MYSQL_USER));
+    crm.put("password", new DataSourceRegistration.Option.Hidden(Secret.of(MYSQL_PASSWORD)));
+    catalog.registerDataSource(catalogName, "crm", new DataSourceRegistration("mysql", crm));
   }
 
-  private static DataSourceConnection.OptionValue plain(String value) {
-    return new DataSourceConnection.OptionValue.Plain(value);
+  private static DataSourceRegistration.Option text(String value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.StringValue(value));
+  }
+
+  private static DataSourceRegistration.Option integer(long value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.IntegerValue(value));
   }
 
   @AfterEach

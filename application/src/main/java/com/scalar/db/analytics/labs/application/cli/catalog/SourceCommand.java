@@ -13,14 +13,15 @@ import com.scalar.db.analytics.labs.application.source.SourceConnector;
 import com.scalar.db.analytics.labs.application.source.SourceDefinition;
 import com.scalar.db.analytics.labs.connector.ConnectorException;
 import com.scalar.db.analytics.labs.connector.ConnectorLibrary;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
 import com.scalar.db.analytics.labs.physical.DataSourceDescriptor;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,13 +51,26 @@ public final class SourceCommand implements Runnable {
   }
 
   static SourceOutput output(DataSourceDescriptor source) {
-    return new SourceOutput(source.name(), source.connector(), source.options());
+    var options = new LinkedHashMap<String, Object>();
+    source
+        .options()
+        .forEach(
+            (key, value) ->
+                options.put(
+                    key,
+                    switch (value) {
+                      case DataSourceRegistration.Value.StringValue(var text) -> text;
+                      case DataSourceRegistration.Value.IntegerValue(var number) -> number;
+                      case DataSourceRegistration.Value.BooleanValue(var flag) -> flag;
+                    }));
+    return new SourceOutput(source.name(), source.connector(), options);
   }
 
   /**
-   * A registered data source as output: its Connector and the options whose values are not secret.
+   * A registered data source as output: its Connector and the options whose values are not secret,
+   * each as a JSON string, number, or boolean.
    */
-  record SourceOutput(String name, String connector, Map<String, String> options) {}
+  record SourceOutput(String name, String connector, Map<String, Object> options) {}
 
   /** The version of the {@code source} and {@code sources} envelopes. */
   static final String SCHEMA_VERSION = "2";
@@ -99,11 +113,11 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
               workspaceDirectory(),
               environment,
               (workspace, runtime) -> {
-                var connection = checkedConnection(runtime, definition);
+                var registration = checkedRegistration(runtime, definition);
                 var source =
                     runtime
                         .physicalCatalog()
-                        .registerDataSource(workspace.catalogName(), sourceName, connection);
+                        .registerDataSource(workspace.catalogName(), sourceName, registration);
                 // Registration retrieves the registered tables' metadata for the Semantic Catalog.
                 try {
                   return new Registered(
@@ -136,7 +150,7 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
    * Resolves the source definition against the Connector's static information, then opens the data
    * source and lists its namespaces, so that a source that cannot be read is not registered.
    */
-  private DataSourceConnection checkedConnection(
+  private DataSourceRegistration checkedRegistration(
       ApplicationRuntime runtime, SourceDefinition definition) {
     final ConnectorLibrary library;
     try {
@@ -151,11 +165,11 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
           "INVALID_REQUEST",
           "The connectors package has no connector named " + definition.connector() + ".");
     }
-    var connection = definition.connection(description);
-    try (var reader = SourceConnector.open(library, connection)) {
+    var registration = definition.registration(description);
+    try (var reader = SourceConnector.open(library, registration)) {
       reader.namespaces();
     }
-    return connection;
+    return registration;
   }
 
   private byte[] readSourceFile(String path, boolean fromStandardInput) {

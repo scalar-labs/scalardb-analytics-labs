@@ -9,7 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scalar.db.analytics.labs.application.ApplicationFailure;
 import com.scalar.db.analytics.labs.connector.ConnectorDescription;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import com.scalar.db.analytics.labs.physical.Secret;
 import java.io.IOException;
 import java.util.Collections;
@@ -85,13 +85,14 @@ public record SourceDefinition(String connector, Map<String, JsonNode> options) 
   }
 
   /**
-   * Checks the options against what the Connector's static information states.
+   * Checks the options against what the Connector's static information states and gives each value
+   * the form the Connector declares for it.
    *
    * @param description the static information of {@link #connector()}
    */
-  public DataSourceConnection connection(ConnectorDescription description) {
-    var resolved = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
-    for (var entry : options.entrySet()) {
+  public DataSourceRegistration registration(ConnectorDescription description) {
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    for (var entry : this.options.entrySet()) {
       var key = entry.getKey();
       var option =
           description
@@ -99,44 +100,48 @@ public record SourceDefinition(String connector, Map<String, JsonNode> options) 
               .orElseThrow(
                   () ->
                       invalid("The connector " + connector + " has no option named " + key + "."));
-      var text = text(key, option, entry.getValue());
-      resolved.put(
-          key,
-          option.secret()
-              ? new DataSourceConnection.OptionValue.Hidden(Secret.of(text))
-              : new DataSourceConnection.OptionValue.Plain(text));
+      var value = value(key, option, entry.getValue());
+      if (!option.secret()) {
+        options.put(key, new DataSourceRegistration.Option.Plain(value));
+      } else if (value instanceof DataSourceRegistration.Value.StringValue(var text)) {
+        options.put(key, new DataSourceRegistration.Option.Hidden(Secret.of(text)));
+      } else {
+        // Every Connector declares its secret options as text.
+        throw invalid("The secret option " + key + " of the connector is not text.");
+      }
     }
     for (var option : description.options().values()) {
-      if (option.required() && !resolved.containsKey(option.key())) {
+      if (option.required() && !options.containsKey(option.key())) {
         throw invalid("The connector " + connector + " requires the option " + option.key() + ".");
       }
     }
-    return new DataSourceConnection(connector, resolved);
+    return new DataSourceRegistration(connector, options);
   }
 
   /**
-   * The text the Connector parses for a value. Messages name the option but never the value, which
-   * may be secret.
+   * A value in the form the Connector declares for its option. Messages name the option but never
+   * the value, which may be secret.
    */
-  private static String text(String key, ConnectorDescription.Option option, JsonNode value) {
+  private static DataSourceRegistration.Value value(
+      String key, ConnectorDescription.Option option, JsonNode value) {
     return switch (option.valueType()) {
       case STRING -> {
         if (!value.isTextual()) {
           throw invalid("The option " + key + " takes a string.");
         }
-        yield value.asText();
+        yield new DataSourceRegistration.Value.StringValue(value.asText());
       }
       case INTEGER -> {
         if (!value.canConvertToExactIntegral() || !value.canConvertToLong()) {
           throw invalid("The option " + key + " takes an integer.");
         }
-        yield Long.toString(value.asLong());
+        yield new DataSourceRegistration.Value.IntegerValue(value.asLong());
       }
       case BOOLEAN -> {
         if (!value.isBoolean()) {
           throw invalid("The option " + key + " takes true or false.");
         }
-        yield Boolean.toString(value.asBoolean());
+        yield new DataSourceRegistration.Value.BooleanValue(value.asBoolean());
       }
     };
   }

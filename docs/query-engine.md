@@ -75,7 +75,7 @@ resolves the data sources of one Physical Catalog catalog and attaches each of t
 Connector.
 
 ```text
-application --resolveConnection--> Physical Catalog
+application --resolveRegistration--> Physical Catalog
      |
      +-- one attachment per data source --> SourceAttachment --> DuckDbQueryEngine
                                                |
@@ -113,13 +113,14 @@ started without that owner, as in this module's tests, has the extension initial
 which then stays initialized until the process exits.
 
 - `ConnectorPath` passes a registration's Connector name and options through without per-source
-  code. It binds every option value as a DuckDB variable of the type the Connector's static
-  information declares for the option (integer, boolean, or string), creates a temporary
-  `scalardb_analytics_connectors` secret from them with the Connector as its provider and each
-  option key as a parameter, resets the variables, and attaches the source with `ATTACH '' AS
-  <name> (TYPE scalardb_analytics_connectors, SECRET ..., READ_ONLY)`. Only the Connector name,
-  as a string literal, and the option keys, which must be plain identifiers, appear in SQL text; no
-  option value does, and `duckdb_secrets()` shows the secret options redacted.
+  code. It binds every option value as a DuckDB variable of the form the registration holds it in,
+  which is the form the Connector's static information declares (integer, boolean, or string) and
+  which the connectors extension requires. It creates a temporary `scalardb_analytics_connectors`
+  secret from them with the Connector as its provider and each option key as a parameter, resets
+  the variables, and attaches the source with `ATTACH '' AS <name> (TYPE
+  scalardb_analytics_connectors, SECRET ..., READ_ONLY)`. Only the Connector name, as a string
+  literal, and the option keys, which must be plain identifiers, appear in SQL text; no option value
+  does, and `duckdb_secrets()` shows the secret options redacted.
 - A MySQL source registered by a released version is attached with `tinyint1_as_boolean` set, so
   `tinyint(1)`, which MySQL's `BOOL` and `BOOLEAN` declare, reads as `BOOLEAN`; a new registration
   sets the option in its JSON file. A `tinyint(1)` value other than 0 and 1 then fails the read as a

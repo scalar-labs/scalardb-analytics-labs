@@ -7,10 +7,9 @@ package com.scalar.db.analytics.labs.duckdb.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.scalar.db.analytics.labs.connector.ConnectorDescription;
 import com.scalar.db.analytics.labs.duckdb.DuckDbQueryEngine;
 import com.scalar.db.analytics.labs.duckdb.SourceAttachment;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import com.scalar.db.analytics.labs.physical.Secret;
 import com.scalar.db.analytics.labs.query.QueryEngineException;
 import com.scalar.db.analytics.labs.query.QueryError;
@@ -22,7 +21,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.apache.arrow.vector.util.Text;
@@ -229,53 +227,37 @@ class ConnectorQueryPathTest {
   }
 
   private static SourceAttachment postgresSource(String name, String password) {
-    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
-    options.put("host", plain(POSTGRES.getHost()));
-    options.put(
-        "port",
-        plain(Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT))));
-    options.put("database", plain(POSTGRES.getDatabaseName()));
-    options.put("user", plain(POSTGRES.getUsername()));
-    options.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(password)));
-    return ConnectorPath.attachment(
-        name,
-        new DataSourceConnection("postgresql", options),
-        description("postgresql", Map.of("port", ConnectorDescription.ValueType.INTEGER)));
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", text(POSTGRES.getHost()));
+    options.put("port", integer(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT)));
+    options.put("database", text(POSTGRES.getDatabaseName()));
+    options.put("user", text(POSTGRES.getUsername()));
+    options.put("password", new DataSourceRegistration.Option.Hidden(Secret.of(password)));
+    return ConnectorPath.attachment(name, new DataSourceRegistration("postgresql", options));
   }
 
   private static SourceAttachment mysqlSource(String name) {
-    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
-    options.put("host", plain(MYSQL.getHost()));
-    options.put("port", plain(Integer.toString(MYSQL.getMappedPort(MYSQL_PORT))));
-    options.put("user", plain(MYSQL_USER));
-    options.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(MYSQL_PASSWORD)));
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    options.put("host", text(MYSQL.getHost()));
+    options.put("port", integer(MYSQL.getMappedPort(MYSQL_PORT)));
+    options.put("user", text(MYSQL_USER));
+    options.put("password", new DataSourceRegistration.Option.Hidden(Secret.of(MYSQL_PASSWORD)));
     // MySQL declares BOOL and BOOLEAN as tinyint(1), which therefore reads as BOOLEAN.
-    options.put("tinyint1_as_boolean", plain("true"));
-    return ConnectorPath.attachment(
-        name,
-        new DataSourceConnection("mysql", options),
-        description(
-            "mysql",
-            Map.of(
-                "port",
-                ConnectorDescription.ValueType.INTEGER,
-                "tinyint1_as_boolean",
-                ConnectorDescription.ValueType.BOOLEAN)));
+    options.put(
+        "tinyint1_as_boolean",
+        new DataSourceRegistration.Option.Plain(
+            new DataSourceRegistration.Value.BooleanValue(true)));
+    return ConnectorPath.attachment(name, new DataSourceRegistration("mysql", options));
   }
 
-  private static DataSourceConnection.OptionValue plain(String value) {
-    return new DataSourceConnection.OptionValue.Plain(value);
+  private static DataSourceRegistration.Option text(String value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.StringValue(value));
   }
 
-  /**
-   * The value types the Connector's static information states for its options that are not strings.
-   */
-  private static ConnectorDescription description(
-      String connector, Map<String, ConnectorDescription.ValueType> types) {
-    var options = new LinkedHashMap<String, ConnectorDescription.Option>();
-    types.forEach(
-        (key, type) -> options.put(key, new ConnectorDescription.Option(key, false, false, type)));
-    return new ConnectorDescription(connector, options);
+  private static DataSourceRegistration.Option integer(long value) {
+    return new DataSourceRegistration.Option.Plain(
+        new DataSourceRegistration.Value.IntegerValue(value));
   }
 
   private static List<String> postgresStatementsContaining(String marker) {

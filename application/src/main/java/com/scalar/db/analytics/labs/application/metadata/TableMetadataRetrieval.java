@@ -22,7 +22,7 @@ import com.scalar.db.analytics.labs.connector.ConnectorLibrary;
 import com.scalar.db.analytics.labs.connector.TableMetadataJson;
 import com.scalar.db.analytics.labs.connector.TableMetadataResult;
 import com.scalar.db.analytics.labs.connector.TableRecord;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import com.scalar.db.analytics.labs.semantic.SemanticCatalogStore;
 import com.scalar.db.analytics.labs.semantic.TableMetadataObservation;
 import com.scalar.db.analytics.labs.semantic.TableMetadataRegistration;
@@ -110,10 +110,10 @@ public final class TableMetadataRetrieval {
    */
   public static Outcome retrieve(
       Workspace workspace, ApplicationRuntime runtime, String sourceName) {
-    var connection =
+    var registration =
         runtime
             .physicalCatalog()
-            .resolveConnection(workspace.catalogName(), sourceName)
+            .resolveRegistration(workspace.catalogName(), sourceName)
             .orElseThrow(
                 () -> new ApplicationFailure("SOURCE_NOT_FOUND", "The data source was not found."));
     var domain = workspace.semanticCatalogDomain();
@@ -122,7 +122,7 @@ public final class TableMetadataRetrieval {
             workspace.semanticCatalogSettings(),
             QueryEngineSqlParser.INSTANCE,
             ignored -> workspace.semanticCatalogLanguages())) {
-      return retrieve(sourceName, library(runtime), connection, semanticCatalog, domain);
+      return retrieve(sourceName, library(runtime), registration, semanticCatalog, domain);
     } catch (RecordingLanguageChangedException e) {
       throw new ApplicationFailure(
           "RECORDING_LANGUAGE_CHANGED", Objects.requireNonNull(e.getMessage()));
@@ -143,7 +143,7 @@ public final class TableMetadataRetrieval {
   private static Outcome retrieve(
       String sourceName,
       ConnectorLibrary library,
-      DataSourceConnection connection,
+      DataSourceRegistration registration,
       SemanticCatalogStore semanticCatalog,
       String domain) {
     // The tables the Semantic Catalog already holds are requested too, so that a table dropped at
@@ -151,7 +151,7 @@ public final class TableMetadataRetrieval {
     var held = semanticCatalog.physicalSchemaTables(domain, sourceName);
     final TableMetadataResult result;
     final List<SourceConnector.Unreadable> unreadable;
-    try (var source = SourceConnector.open(library, connection)) {
+    try (var source = SourceConnector.open(library, registration)) {
       var listed = source.tables();
       unreadable = listed.unreadable();
       var targets = new LinkedHashSet<List<String>>(listed.entries());

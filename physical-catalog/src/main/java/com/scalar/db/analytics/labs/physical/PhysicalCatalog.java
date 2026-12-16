@@ -70,14 +70,13 @@ import org.springframework.core.env.StandardEnvironment;
  * reachable only through an in-process server. Application code uses the typed operations, and
  * native consumers such as the DuckDB extension use {@link #callSerialized(String, byte[])}, which
  * admits only read-only methods. Every response and failure leaving the catalog has its credentials
- * removed. Only {@link #resolveConnection(String, String)} returns credentials, and only to
+ * removed. Only {@link #resolveRegistration(String, String)} returns credentials, and only to
  * application code.
  *
- * <p>A data source is registered by its Connector name and connection options. Until the catalog is
- * rebuilt on the upstream catalog components, these registrations are kept in a labs table of the
- * same store, because the upstream catalog records only the source types it has codecs for. The
- * PostgreSQL and MySQL sources that released versions registered in the upstream catalog are read
- * as registrations of their Connectors.
+ * <p>A data source is registered by its Connector name and connection options. These registrations
+ * are kept in a labs table of the same store, because the upstream catalog records only the source
+ * types it has codecs for. The PostgreSQL and MySQL sources that released versions registered in
+ * the upstream catalog are read as registrations of their Connectors.
  *
  * <p>An instance is safe for concurrent use. Catalog work runs on the catalog's own threads. A
  * serialized call returns {@code DEADLINE_EXCEEDED} to its caller once the configured timeout
@@ -217,7 +216,7 @@ public final class PhysicalCatalog implements AutoCloseable {
    *     data source of that name
    */
   public DataSourceDescriptor registerDataSource(
-      String catalogName, String dataSourceName, DataSourceConnection connection) {
+      String catalogName, String dataSourceName, DataSourceRegistration registration) {
     requireName(catalogName, "catalogName");
     requireName(dataSourceName, "dataSourceName");
     var catalog =
@@ -230,17 +229,17 @@ public final class PhysicalCatalog implements AutoCloseable {
           new PhysicalCatalogError.InvalidRequest("The catalog does not exist."));
     }
     if (findUpstreamDataSource(catalogName, dataSourceName).isPresent()
-        || !store(() -> registrations.insert(catalogName, dataSourceName, connection))) {
+        || !store(() -> registrations.insert(catalogName, dataSourceName, registration))) {
       throw new PhysicalCatalogException(
           new PhysicalCatalogError.AlreadyExists("The catalog or data source already exists."));
     }
-    return descriptor(catalogName, dataSourceName, connection);
+    return descriptor(catalogName, dataSourceName, registration);
   }
 
   /** Resolves a registered logical data source by name. */
   public Optional<DataSourceDescriptor> findDataSource(String catalogName, String dataSourceName) {
-    return resolveConnection(catalogName, dataSourceName)
-        .map(connection -> descriptor(catalogName, dataSourceName, connection));
+    return resolveRegistration(catalogName, dataSourceName)
+        .map(registration -> descriptor(catalogName, dataSourceName, registration));
   }
 
   /** Lists the logical data sources registered in a catalog, by name. */
@@ -253,25 +252,25 @@ public final class PhysicalCatalog implements AutoCloseable {
                 dataSourceUseCase.listDataSources(
                     EmbeddedIdentityInterceptor.APPLICATION_USER_ID, catalogName))) {
       descriptors.add(
-          descriptor(catalogName, source.getName(), LegacyRegistrations.connection(source)));
+          descriptor(catalogName, source.getName(), LegacyRegistrations.registration(source)));
     }
     for (var registration : store(() -> registrations.list(catalogName))) {
-      descriptors.add(descriptor(catalogName, registration.name(), registration.connection()));
+      descriptors.add(descriptor(catalogName, registration.name(), registration.registration()));
     }
     descriptors.sort(Comparator.comparing(DataSourceDescriptor::name));
     return List.copyOf(descriptors);
   }
 
   /**
-   * Resolves the Connector and connection options of a registered data source, including its secret
-   * options.
+   * Resolves the registration of a data source: its Connector and connection options, including its
+   * secret options.
    *
    * <p>This operation is for application code that must connect to the source itself. It reads the
    * catalog store directly rather than through the in-process gRPC server, so it is unreachable
    * through {@link #callSerialized(String, byte[])}. Callers must not pass a secret value into SQL
    * text.
    */
-  public Optional<DataSourceConnection> resolveConnection(
+  public Optional<DataSourceRegistration> resolveRegistration(
       String catalogName, String dataSourceName) {
     requireName(catalogName, "catalogName");
     requireName(dataSourceName, "dataSourceName");
@@ -279,7 +278,8 @@ public final class PhysicalCatalog implements AutoCloseable {
     if (registration.isPresent()) {
       return registration;
     }
-    return findUpstreamDataSource(catalogName, dataSourceName).map(LegacyRegistrations::connection);
+    return findUpstreamDataSource(catalogName, dataSourceName)
+        .map(LegacyRegistrations::registration);
   }
 
   /**
@@ -334,9 +334,9 @@ public final class PhysicalCatalog implements AutoCloseable {
   }
 
   private static DataSourceDescriptor descriptor(
-      String catalogName, String dataSourceName, DataSourceConnection connection) {
+      String catalogName, String dataSourceName, DataSourceRegistration registration) {
     return new DataSourceDescriptor(
-        catalogName, dataSourceName, connection.connector(), connection.plainOptions());
+        catalogName, dataSourceName, registration.connector(), registration.plainOptions());
   }
 
   /**

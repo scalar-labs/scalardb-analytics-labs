@@ -5,6 +5,7 @@
 package com.scalar.db.analytics.labs.physical;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.sql.Connection;
@@ -20,12 +21,12 @@ import javax.sql.DataSource;
  * The data sources registered by Connector name and options, kept in a labs table of the catalog
  * store.
  *
- * <p>This is an interim store. The upstream catalog records only the provider types it has codecs
- * and schema resolvers for, so a registration it cannot interpret is kept here, beside the upstream
- * tables, until the Physical Catalog is rebuilt on the upstream catalog components. The table holds
- * the Connector name and the options as given, with the secret options in their own column. Like
- * the upstream catalog, which keeps source passwords in its provider payloads, it stores secret
- * values as they are.
+ * <p>The upstream catalog records only the provider types it has codecs and schema resolvers for,
+ * so registrations are kept here, beside the upstream tables. The table holds the Connector name
+ * and the options, each as a JSON value of its form (string, number, or boolean), with the secret
+ * options in their own column. Like the upstream catalog, which keeps source passwords in its
+ * provider payloads, it stores secret values as they are. Stored options are read back into their
+ * forms at once, and a stored value that has no form is reported as unreadable.
  *
  * <p>The store is reached through ScalarDB SQL, the same JDBC data source the upstream catalog
  * uses, so its reads and writes are ScalarDB transactions.
@@ -62,19 +63,19 @@ final class ConnectorRegistrations {
    * @return {@code false}, recording nothing, if the catalog already has a registration of that
    *     name in this store
    */
-  boolean insert(String catalogName, String name, DataSourceConnection registration)
+  boolean insert(String catalogName, String name, DataSourceRegistration registration)
       throws SQLException {
     var options = JSON.createObjectNode();
     var secretOptions = JSON.createObjectNode();
     registration
         .options()
         .forEach(
-            (key, value) -> {
-              switch (value) {
-                case DataSourceConnection.OptionValue.Plain plain ->
-                    options.put(key, plain.value());
-                case DataSourceConnection.OptionValue.Hidden hidden ->
-                    secretOptions.put(key, hidden.value().reveal());
+            (key, option) -> {
+              switch (option) {
+                case DataSourceRegistration.Option.Plain(var value) ->
+                    options.set(key, json(value));
+                case DataSourceRegistration.Option.Hidden(var secret) ->
+                    secretOptions.put(key, secret.reveal());
               }
             });
     try (var connection = store.getConnection()) {
@@ -106,7 +107,7 @@ final class ConnectorRegistrations {
     }
   }
 
-  Optional<DataSourceConnection> find(String catalogName, String name) throws SQLException {
+  Optional<DataSourceRegistration> find(String catalogName, String name) throws SQLException {
     try (var connection = store.getConnection()) {
       return find(connection, catalogName, name);
     }
@@ -124,16 +125,16 @@ final class ConnectorRegistrations {
       var registrations = new ArrayList<Registration>();
       try (var rows = statement.executeQuery()) {
         while (rows.next()) {
-          registrations.add(new Registration(rows.getString("name"), connection(rows)));
+          registrations.add(new Registration(rows.getString("name"), registration(rows)));
         }
       }
       return registrations;
     }
   }
 
-  record Registration(String name, DataSourceConnection connection) {}
+  record Registration(String name, DataSourceRegistration registration) {}
 
-  private static Optional<DataSourceConnection> find(
+  private static Optional<DataSourceRegistration> find(
       Connection connection, String catalogName, String name) throws SQLException {
     try (var statement =
         connection.prepareStatement(
@@ -143,29 +144,54 @@ final class ConnectorRegistrations {
       statement.setString(1, catalogName);
       statement.setString(2, name);
       try (var rows = statement.executeQuery()) {
-        return rows.next() ? Optional.of(connection(rows)) : Optional.empty();
+        return rows.next() ? Optional.of(registration(rows)) : Optional.empty();
       }
     }
   }
 
-  private static DataSourceConnection connection(ResultSet row) throws SQLException {
-    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
-    object(row.getString("options"))
-        .properties()
-        .forEach(
-            entry ->
-                options.put(
-                    entry.getKey(),
-                    new DataSourceConnection.OptionValue.Plain(entry.getValue().asText())));
-    object(row.getString("secret_options"))
-        .properties()
-        .forEach(
-            entry ->
-                options.put(
-                    entry.getKey(),
-                    new DataSourceConnection.OptionValue.Hidden(
-                        Secret.of(entry.getValue().asText()))));
-    return new DataSourceConnection(row.getString("connector"), options);
+  private static DataSourceRegistration registration(ResultSet row) throws SQLException {
+    var options = new LinkedHashMap<String, DataSourceRegistration.Option>();
+    for (var entry : object(row.getString("options")).properties()) {
+      options.put(entry.getKey(), new DataSourceRegistration.Option.Plain(value(entry.getValue())));
+    }
+    for (var entry : object(row.getString("secret_options")).properties()) {
+      if (!entry.getValue().isTextual()) {
+        throw unreadable();
+      }
+      options.put(
+          entry.getKey(),
+          new DataSourceRegistration.Option.Hidden(Secret.of(entry.getValue().asText())));
+    }
+    return new DataSourceRegistration(row.getString("connector"), options);
+  }
+
+  private static JsonNode json(DataSourceRegistration.Value value) {
+    return switch (value) {
+      case DataSourceRegistration.Value.StringValue(var text) ->
+          JSON.getNodeFactory().textNode(text);
+      case DataSourceRegistration.Value.IntegerValue(var number) ->
+          JSON.getNodeFactory().numberNode(number);
+      case DataSourceRegistration.Value.BooleanValue(var flag) ->
+          JSON.getNodeFactory().booleanNode(flag);
+    };
+  }
+
+  private static DataSourceRegistration.Value value(JsonNode node) throws SQLException {
+    if (node.isTextual()) {
+      return new DataSourceRegistration.Value.StringValue(node.asText());
+    }
+    if (node.isIntegralNumber() && node.canConvertToLong()) {
+      return new DataSourceRegistration.Value.IntegerValue(node.asLong());
+    }
+    if (node.isBoolean()) {
+      return new DataSourceRegistration.Value.BooleanValue(node.asBoolean());
+    }
+    throw unreadable();
+  }
+
+  private static SQLException unreadable() {
+    // The stored text can hold secret values, so it is never quoted.
+    return new SQLException("A stored registration has unreadable options.");
   }
 
   private static ObjectNode object(String json) throws SQLException {
@@ -176,7 +202,7 @@ final class ConnectorRegistrations {
     } catch (JsonProcessingException e) {
       // Reported below without the stored text, which can hold secret values.
     }
-    throw new SQLException("A stored registration has unreadable options.");
+    throw unreadable();
   }
 
   private static void rollbackQuietly(Connection connection) {

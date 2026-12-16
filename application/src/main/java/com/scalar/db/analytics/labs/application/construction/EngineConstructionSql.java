@@ -139,10 +139,10 @@ public final class EngineConstructionSql implements ConstructionSql {
 
   /** The tables of the declared table's data source, as its Connector lists them. */
   private List<List<String>> listedTables(PhysicalCatalogReference.Table table) {
-    var connection =
+    var registration =
         runtime
             .physicalCatalog()
-            .resolveConnection(catalogName, table.registration())
+            .resolveRegistration(catalogName, table.registration())
             .orElseThrow(
                 () ->
                     new ConstructionSqlException(
@@ -150,7 +150,7 @@ public final class EngineConstructionSql implements ConstructionSql {
                             + table.canonical()
                             + " has no registered data source."));
     try {
-      try (var reader = SourceConnector.open(runtime.connectorLibrary(), connection)) {
+      try (var reader = SourceConnector.open(runtime.connectorLibrary(), registration)) {
         return reader.tables().entries();
       }
     } catch (ApplicationFailure e) {

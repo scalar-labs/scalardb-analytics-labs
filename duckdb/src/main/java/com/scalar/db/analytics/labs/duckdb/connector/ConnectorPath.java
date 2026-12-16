@@ -4,11 +4,10 @@
  */
 package com.scalar.db.analytics.labs.duckdb.connector;
 
-import com.scalar.db.analytics.labs.connector.ConnectorDescription;
 import com.scalar.db.analytics.labs.duckdb.AttachSession;
 import com.scalar.db.analytics.labs.duckdb.SourceAttachException;
 import com.scalar.db.analytics.labs.duckdb.SourceAttachment;
-import com.scalar.db.analytics.labs.physical.DataSourceConnection;
+import com.scalar.db.analytics.labs.physical.DataSourceRegistration;
 import java.util.ArrayList;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -39,17 +38,13 @@ public final class ConnectorPath {
    * Returns the attachment that reads a data source through its Connector.
    *
    * @param name the data source name, under which SQL addresses the source
-   * @param connection the source's Connector and options as resolved from the Physical Catalog
-   * @param connector what the static information states about that Connector, which gives each
-   *     option's value type
+   * @param registration the source's Connector and options as resolved from the Physical Catalog
    */
-  public static SourceAttachment attachment(
-      String name, DataSourceConnection connection, ConnectorDescription connector) {
-    return new ConnectorAttachment(name, connection, connector);
+  public static SourceAttachment attachment(String name, DataSourceRegistration registration) {
+    return new ConnectorAttachment(name, registration);
   }
 
-  private record ConnectorAttachment(
-      String name, DataSourceConnection connection, ConnectorDescription connector)
+  private record ConnectorAttachment(String name, DataSourceRegistration registration)
       implements SourceAttachment {
     @Override
     public void attach(AttachSession session) throws SourceAttachException {
@@ -57,11 +52,11 @@ public final class ConnectorPath {
       var variables = new ArrayList<String>();
       try {
         var parameters = new ArrayList<String>();
-        parameters.add(connectorName(connection.connector()));
-        for (var option : connection.options().entrySet()) {
+        parameters.add(connectorName(registration.connector()));
+        for (var option : registration.options().entrySet()) {
           var variable = VARIABLE_PREFIX + variables.size();
           variables.add(variable);
-          bind(session, variable, option.getKey(), option.getValue().reveal());
+          bind(session, variable, option.getValue());
           parameters.add(word(option.getKey()) + " getvariable('" + variable + "')");
         }
         // The Connector is the secret's provider, and its declared options are the parameters.
@@ -85,37 +80,28 @@ public final class ConnectorPath {
       }
     }
 
-    /** Binds an option value as the type the Connector declares for the option. */
-    private void bind(AttachSession session, String variable, String key, String value)
+    /** Binds an option value as a variable of its form, which the extension requires. */
+    private static void bind(
+        AttachSession session, String variable, DataSourceRegistration.Option option)
         throws SourceAttachException {
-      var type =
-          connector
-              .option(key)
-              .map(ConnectorDescription.Option::valueType)
-              .orElse(ConnectorDescription.ValueType.STRING);
-      switch (type) {
-        case STRING -> session.setVariable(variable, value);
-        case INTEGER -> {
-          final long number;
-          try {
-            number = Long.parseLong(value);
-          } catch (NumberFormatException e) {
-            throw new SourceAttachException();
-          }
-          session.setVariable(variable, number);
-        }
-        case BOOLEAN -> {
-          if (!value.equals("true") && !value.equals("false")) {
-            throw new SourceAttachException();
-          }
-          session.setVariable(variable, Boolean.parseBoolean(value));
-        }
+      switch (option) {
+        case DataSourceRegistration.Option.Hidden(var secret) ->
+            session.setVariable(variable, secret.reveal());
+        case DataSourceRegistration.Option.Plain(
+                DataSourceRegistration.Value.StringValue(var text)) ->
+            session.setVariable(variable, text);
+        case DataSourceRegistration.Option.Plain(
+                DataSourceRegistration.Value.IntegerValue(var number)) ->
+            session.setVariable(variable, number);
+        case DataSourceRegistration.Option.Plain(
+                DataSourceRegistration.Value.BooleanValue(var flag)) ->
+            session.setVariable(variable, flag);
       }
     }
 
     @Override
     public String toString() {
-      // The connection holds the credentials.
+      // The registration holds the credentials.
       return "ConnectorAttachment[name=" + name + "]";
     }
 

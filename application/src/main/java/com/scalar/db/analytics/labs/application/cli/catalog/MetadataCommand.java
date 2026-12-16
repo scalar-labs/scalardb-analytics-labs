@@ -65,15 +65,15 @@ final class MetadataListCommand extends WorkspaceCatalogCommand implements Calla
               workspaceDirectory(),
               environment,
               (workspace, runtime) -> {
-                var connection =
+                var registration =
                     runtime
                         .physicalCatalog()
-                        .resolveConnection(workspace.catalogName(), source)
+                        .resolveRegistration(workspace.catalogName(), source)
                         .orElseThrow(
                             () ->
                                 new ApplicationFailure(
                                     "SOURCE_NOT_FOUND", "The data source was not found."));
-                try (var reader = SourceConnector.open(library(runtime), connection)) {
+                try (var reader = SourceConnector.open(library(runtime), registration)) {
                   return read(source, reader);
                 }
               });

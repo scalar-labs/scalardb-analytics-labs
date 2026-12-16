@@ -47,18 +47,23 @@ DuckDB extension --host ABI--> NativeCatalogProvider --callSerialized--> (read-o
 
 ## Registrations
 
-A data source is registered as a `DataSourceConnection`: the name of the Connector that reads it and
-the connection options that Connector accepts, as given. The catalog does not interpret the options.
-The Connector owns their meaning, and its static information marks which of them hold secret
-values; each secret value is kept as a `Secret`. `DataSourceDescriptor`, which listing and lookup
-return, carries the Connector name and only the options that are not secret.
+A data source is registered as a `DataSourceRegistration`: the name of the Connector that reads it
+and the connection options that Connector accepts, checked against its static information. The
+catalog does not interpret the options; the Connector owns their meaning. Each value has the form
+the static information declares for its option, text, a 64-bit integer, or a boolean, and becomes
+text only where it is handed to the connector API, which takes every value as text. An option the
+static information marks as secret is kept as a `Secret`; the Connectors declare every secret option
+as text. `DataSourceDescriptor`, which listing and lookup return, carries the Connector name and
+only the options that are not secret.
 
 The upstream catalog records only provider types it has a codec and a schema resolver for, so it
-cannot record a registration of most Connectors, Salesforce included. Until the catalog is rebuilt
-on the upstream catalog components, registrations are therefore kept in an interim labs table of
-the same store, `scalardb_analytics_labs.connector_data_sources`, which `PhysicalCatalog.start`
-creates through ScalarDB SQL when it is missing. It holds the Connector name and the options as
-JSON, with the secret options in their own column. Like the upstream catalog, which keeps source
+cannot record a registration of most Connectors, Salesforce included. Registrations are therefore
+kept in a labs table of the same store, `scalardb_analytics_labs.connector_data_sources`, which
+`PhysicalCatalog.start` creates through ScalarDB SQL when it is missing. When the catalog is rebuilt
+on the upstream catalog components, where registrations are kept is decided again. The table holds
+the Connector name and the options as JSON, each as a string, number, or boolean of its form, with
+the secret options in their own column, and options are read back into their forms as soon as they
+are read; a stored value without a form is reported as unreadable. Like the upstream catalog, which keeps source
 passwords in its provider payloads, it stores secret values as they are. A registration records no
 tables: the tables of a data source are the ones its Connector lists.
 
@@ -83,10 +88,11 @@ also quote it. The boundary handles this in one place, at the edge of the in-pro
   upstream cause.
 
 The labs registration table is never reachable through the in-process server, so no serialized
-call returns its options. Only `PhysicalCatalog.resolveConnection` returns a registered data
+call returns its options. Only `PhysicalCatalog.resolveRegistration` returns a registered data
 source's secret options. It reads the labs table, and the upstream catalog through the upstream use
-case, rather than the in-process gRPC server, so no serialized call can reach it. `ApplicationRuntime` resolves every data source of a catalog there when it starts
-the Query Engine, and hands each connection to the connector path, which passes the secret to
+case, rather than the in-process gRPC server, so no serialized call can reach it.
+`ApplicationRuntime` resolves every data source of a catalog there when it starts the Query Engine,
+and hands each registration to the connector path, which passes the secret to
 DuckDB as a bound parameter and never writes it into SQL text; see
 [`query-engine.md`](query-engine.md#source-attachment-and-the-connector-path).
 
@@ -114,8 +120,8 @@ the requested operation.
 ## Catalog model
 
 **[Planned]** This section describes the target model, which is not implemented yet. Today, the
-embedded catalog offers the operations under [Callers](#callers), and keeps registrations in the
-interim form described under [Registrations](#registrations).
+embedded catalog offers the operations under [Callers](#callers), and keeps registrations as
+described under [Registrations](#registrations).
 
 The catalog provides catalog and data-source registration, listing, lookup, and unregistration;
 retrieval of the table metadata of registered tables; versioned persistence of the parts of that
