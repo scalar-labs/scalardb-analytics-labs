@@ -5,8 +5,8 @@ name: Package
 # pushed, with the version's section of CHANGELOG.md as its notes. The build
 # takes the product version from that tag.
 #
-# The build reads private inputs with the organization secret CR_PAT: the
-# upstream/scalardb-analytics submodule and the ScalarDB SQL package registry.
+# The build reads the private ScalarDB SQL package registry with the
+# organization secret CR_PAT.
 
 on:
   pull_request:
@@ -36,7 +36,6 @@ jobs:
           # The product version comes from the nearest release tag.
           fetch-depth: 0
           submodules: true
-          token: ${{ secrets.CR_PAT }}
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -75,7 +74,6 @@ jobs:
           # The product version comes from the nearest release tag.
           fetch-depth: 0
           submodules: true
-          token: ${{ secrets.CR_PAT }}
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
