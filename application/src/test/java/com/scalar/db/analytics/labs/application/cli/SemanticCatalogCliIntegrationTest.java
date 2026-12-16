@@ -45,14 +45,17 @@ class SemanticCatalogCliIntegrationTest {
   /**
    * A model that infers that the orders table's rows are events, and, as the policy evaluation
    * model, asks the deciding party about it. As the translator, it says each text in Japanese by
-   * prefixing it with {@code JA}. Every other Generator gets no targets.
+   * prefixing it with {@code JA}, turning the input's texts into the answer's list of keys and
+   * texts. Every other Generator gets no targets.
    */
   private static final String INFERRING_ORDER_EVENTS =
       """
       input=$(cat)
       case "$input" in
         *'"targetLanguage":"ja"'*)
-          printf '%s' "$input" | tail -n 1 | sed -e 's/.*"texts":/{"texts":/' -e 's/":"/":"JA /g' ;;
+          printf '%s' "$input" | tail -n 1 | sed -e 's/.*"texts":{"/{"texts":[{"key"@"/' \
+            -e 's/","/"},{"key"@"/g' -e 's/":"/","text":"JA /g' -e 's/"key"@"/"key":"/g' \
+            -e 's/}}$/}]}/' ;;
         *"row meaning inference generator"*)
           printf '%s' '{"targets": [{"ref": "warehouse.public.orders", "values": {"row-kind": \
       {"value": "event", "basis": "the table is named orders"}}}]}' ;;

@@ -4,11 +4,15 @@
  */
 package com.scalar.db.analytics.labs.semantic.generator.llm;
 
+import static com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas.property;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scalar.db.analytics.labs.semantic.generator.DataObservations;
 import com.scalar.db.analytics.labs.semantic.generator.GeneratorContext;
 import com.scalar.db.analytics.labs.semantic.generator.ModelGenerator.Ask;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModelException;
 import com.scalar.db.analytics.labs.semantic.model.Check;
 import com.scalar.db.analytics.labs.semantic.model.Dependency;
@@ -17,8 +21,10 @@ import com.scalar.db.analytics.labs.semantic.model.LogRecordJson;
 import com.scalar.db.analytics.labs.semantic.model.Ref;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.CheckResult;
+import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ElementKind;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ValidationMethod;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -33,6 +39,47 @@ final class Supported {
   private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
   private Supported() {}
+
+  /** The schema of a citation the model may give, null when no document states the value. */
+  static JsonNode citationSchema() {
+    return AnswerSchemas.nullable(
+        AnswerSchemas.object(
+            property("document", AnswerSchemas.string()),
+            property("quotation", AnswerSchemas.string())));
+  }
+
+  /** The schema of a supported value: {@code {"value": ..., "basis": ..., "citation": ...}}. */
+  static ObjectNode givenSchema(JsonNode value) {
+    return AnswerSchemas.object(
+        property("value", value),
+        property("basis", AnswerSchemas.string()),
+        property("citation", citationSchema()));
+  }
+
+  /** The schema of stated support: {@code {"basis": ..., "citation": ...}}. */
+  static ObjectNode statedSchema() {
+    return AnswerSchemas.object(
+        property("basis", AnswerSchemas.string()), property("citation", citationSchema()));
+  }
+
+  /**
+   * The schema of the values a model gives for an element's predicates of a kind: every predicate a
+   * supported value, or null where the model gives none.
+   */
+  static ObjectNode valuesSchema(ElementKind kind, List<String> predicates) {
+    return AnswerSchemas.object(
+        predicates.stream()
+            .map(
+                predicate ->
+                    property(
+                        predicate,
+                        AnswerSchemas.nullable(
+                            givenSchema(
+                                PredicateValues.of(kind, predicate)
+                                    .orElseThrow(() -> new IllegalArgumentException(predicate))
+                                    .schema()))))
+            .toList());
+  }
 
   /** A value the model gave, with the basis it stated and the document it cited. */
   record Given(JsonNode value, String basis, @Nullable Citation citation) {}

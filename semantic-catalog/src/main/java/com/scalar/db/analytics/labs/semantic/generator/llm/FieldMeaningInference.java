@@ -45,10 +45,10 @@ final class FieldMeaningInference extends MeaningInference {
       address used to match people), "classification" (one of a small set of codes or \
       categories), "amount" (money), "quantity" (a count or measure other than money), \
       "time-or-date", "string" (other text), or "boolean".
-      - "unit": the unit or currency of an amount or quantity, such as "JPY" or "kg". Omit it \
-      for other value kinds.
-      - "null-meaning": what a null in the column means, such as "not yet shipped". Omit it \
-      when the column cannot be null or nothing supports a meaning.
+      - "unit": the unit or currency of an amount or quantity, such as "JPY" or "kg". Null for \
+      other value kinds.
+      - "null-meaning": what a null in the column means, such as "not yet shipped". Null when \
+      the column cannot be null or nothing supports a meaning.
       - "time-meaning": for a time or date, which moment it records and its time zone, as \
       {"meaning": "<which moment, such as the order date>", "timeZone": "<IANA zone, or null \
       when unknown>"}.
@@ -58,15 +58,17 @@ final class FieldMeaningInference extends MeaningInference {
       a "citation" with the "document" identifier and a "quotation" copied exactly from its text; \
       a quotation not found in that document counts only as your inference. A business definition \
       that only a name suggests, such as whether an amount includes tax, is a weak signal; say so \
-      in the basis. Omit a predicate you cannot infer; do not guess.
+      in the basis. Give null for a predicate you cannot infer or were not asked for; do not \
+      guess.
 
       %s
 
       Answer with exactly one JSON object and nothing else:
       {"targets": [{"ref": "<target ref>", "values": {"<predicate>": {"value": <value>, \
       "basis": "<what supports it>", "citation": {"document": "<document identifier>", \
-      "quotation": "<exact text>"}}}}]}
-      Omit "citation" when no document states the value.
+      "quotation": "<exact text>"}} or null}}]}
+      Give "values" every predicate above, null where you give no value, and "citation" as null \
+      when no document states the value.
       Every value is a JSON string, except "time-meaning", which is the object above.
       """
           .formatted(RecordingLanguage.INSTRUCTION);

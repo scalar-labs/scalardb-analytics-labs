@@ -43,7 +43,7 @@ class ReaderQuestionTest {
       }
 
       @Override
-      public String complete(String instructions, String input) {
+      public String complete(String instructions, String input, JsonNode answerSchema) {
         return reply;
       }
     };

@@ -41,23 +41,24 @@ final class RowMeaningInference extends MeaningInference {
       sale), "state-per-point" (each row is the state at a point in time, such as daily \
       inventory), or "pre-aggregated" (each row already sums other rows).
       - "row-grain": for "state-per-point" and "pre-aggregated" rows, what one row is per, such \
-      as "store, product, and day". Omit it for other row kinds.
+      as "store, product, and day". Null for other row kinds.
       - "row-inclusion": which rows the table includes or excludes that a reader could get \
       wrong, such as whether cancelled orders, returns, or logically deleted rows are included.
 
       Infer a value only when the names, types, constraints, statistics, samples, or documents \
       support it, and state that support as the basis. When a document states the value, also give \
       a "citation" with the "document" identifier and a "quotation" copied exactly from its text; \
-      a quotation not found in that document counts only as your inference. Omit a predicate you \
-      cannot infer; do not guess.
+      a quotation not found in that document counts only as your inference. Give null for a \
+      predicate you cannot infer or were not asked for; do not guess.
 
       %s
 
       Answer with exactly one JSON object and nothing else:
       {"targets": [{"ref": "<target ref>", "values": {"<predicate>": {"value": <value>, \
       "basis": "<what supports it>", "citation": {"document": "<document identifier>", \
-      "quotation": "<exact text>"}}}}]}
-      Omit "citation" when no document states the value.
+      "quotation": "<exact text>"}} or null}}]}
+      Give "values" every predicate above, null where you give no value, and "citation" as null \
+      when no document states the value.
       Every value is a JSON string.
       """
           .formatted(RecordingLanguage.INSTRUCTION);

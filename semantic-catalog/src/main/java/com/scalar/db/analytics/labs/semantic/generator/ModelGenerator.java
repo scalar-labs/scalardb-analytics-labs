@@ -7,12 +7,9 @@ package com.scalar.db.analytics.labs.semantic.generator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.scalar.db.analytics.labs.semantic.ModelInputSettings;
+import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
 import com.scalar.db.analytics.labs.semantic.model.Dependency;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -32,6 +29,13 @@ public interface ModelGenerator extends Generator {
    * and the model identify what produced a candidate.
    */
   String instructions();
+
+  /**
+   * The JSON Schema of the model's answer, which an adapter that can holds the model to, so that an
+   * answer is always in the form the instructions ask for. It is fixed, as the instructions are,
+   * and part of the version.
+   */
+  JsonNode answerSchema();
 
   /**
    * The targets the run's triggers call for and the data reads for them.
@@ -135,22 +139,14 @@ public interface ModelGenerator extends Generator {
 
   /**
    * The version provenance records: the Generator's own version, the model's identity, and the
-   * instructions, named and hashed, so a change to any of them makes a new version.
+   * instructions and the answer's schema, named and hashed, so a change to any of them makes a new
+   * version.
    */
   default String version(LanguageModel model) {
     var version = JsonNodeFactory.instance.objectNode();
     version.put("generator", version());
     version.set("model", model.identity());
-    version.putObject("prompt").put("name", name()).put("sha256", sha256(instructions()));
+    version.set("prompt", AnswerSchemas.version(name(), instructions(), answerSchema()));
     return version.toString();
-  }
-
-  private static String sha256(String text) {
-    try {
-      var digest = MessageDigest.getInstance("SHA-256");
-      return HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is unavailable", e);
-    }
   }
 }

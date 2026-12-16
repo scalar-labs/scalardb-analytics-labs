@@ -41,11 +41,16 @@ class TranslationTest extends StoreScenarioTest {
   /** Translates each text into English by prefixing it, so a test can tell which text it says. */
   static final Function<JsonNode, String> PREFIXING =
       input -> {
-        var texts = JSON.objectNode();
+        var texts = JSON.arrayNode();
         input
             .path("texts")
             .properties()
-            .forEach(e -> texts.put(e.getKey(), "EN " + e.getValue().asText()));
+            .forEach(
+                e ->
+                    texts
+                        .addObject()
+                        .put("key", e.getKey())
+                        .put("text", "EN " + e.getValue().asText()));
         return JSON.objectNode().set("texts", texts).toString();
       };
 
@@ -361,7 +366,7 @@ class TranslationTest extends StoreScenarioTest {
                 .translating(
                     input ->
                         input.path("texts").path("value").asText().contains("出荷")
-                            ? "{\"texts\": {}}"
+                            ? "{\"texts\": []}"
                             : PREFIXING.apply(input)));
     assertThat(failing.translated()).hasSize(1);
     assertThat(failing.failed())
