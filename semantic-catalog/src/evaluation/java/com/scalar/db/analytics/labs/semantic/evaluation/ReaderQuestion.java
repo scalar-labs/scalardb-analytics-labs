@@ -27,7 +27,7 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
       describes. Use only the statement. Reply with the letter of one choice and nothing else.""";
 
   /** One choice letter, alone or as "B)", "(B)", or "B.". */
-  private static final Pattern CHOICE = Pattern.compile("\\(?([A-Za-z])[).]?");
+  private static final Pattern CHOICE = Pattern.compile("\\(([A-Za-z])\\)|([A-Za-z])[).]?");
 
   public ReaderQuestion {
     choices = List.copyOf(choices);
@@ -50,11 +50,15 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
     // Only a reply that is one offered letter is scored; reading a letter out of prose could
     // take "Answer: B" for "A".
     var matcher = CHOICE.matcher(answer);
-    if (!matcher.matches()
-        || matcher.group(1).toUpperCase(Locale.ROOT).charAt(0) - 'A' >= choices.size()) {
+    var chosen =
+        !matcher.matches()
+            ? ""
+            : Objects.requireNonNullElse(matcher.group(1), matcher.group(2))
+                .toUpperCase(Locale.ROOT);
+    if (chosen.isEmpty() || chosen.charAt(0) - 'A' >= choices.size()) {
       return new Outcome.NoAnswer("the reader did not reply with one choice: \"" + answer + "\"");
     }
-    if (matcher.group(1).toUpperCase(Locale.ROOT).equals(letter(correct))) {
+    if (chosen.equals(letter(correct))) {
       return new Outcome.Passed();
     }
     return new Outcome.Failed(
