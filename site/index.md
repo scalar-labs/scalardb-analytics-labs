@@ -3,27 +3,27 @@ layout: home
 
 hero:
   name: ScalarDB Analytics Labs
-  text: Query data sources with SQL from one command-line application
-  tagline: A non-interactive CLI runs SQL across registered data sources with an embedded DuckDB Query Engine, returns versioned JSON, and keeps a Semantic Catalog of what the data means for an external Query Agent.
+  text: Let AI agents answer questions across your data sources, correctly
+  tagline: An analytics application that queries data sources such as PostgreSQL and MySQL where they are, and builds a Semantic Catalog of what the data means, so that an AI agent composes queries that return the right answer rather than ones that merely run.
   actions:
     - theme: brand
       text: Get started
       link: /guide/getting-started
     - theme: alt
-      text: Quickstart runbook
-      link: /examples/quickstart/README
+      text: Agent-loop runbook
+      link: /examples/agent-loop/README
     - theme: alt
       text: Developer documentation
       link: /docs/README
 
 features:
-  - title: One process per command
-    details: Each command runs in one process with no background service, and needs only a Java 25 runtime. DuckDB and its extensions ship inside the distribution.
-    link: /guide/getting-started
-  - title: Machine-readable CLI
-    details: Commands return versioned JSON envelopes, so an external Query Agent can drive the CLI through the packaged Query Agent Skill.
-    link: /application/README#standalone-cli
-  - title: Semantic Catalog
-    details: An AI agent builds the catalog's knowledge of the data, has it reviewed, and answers business questions with cited SQL.
+  - title: Meaning, not only schema
+    details: The Semantic Catalog records what a row represents, which identifiers denote the same customer across sources, and whether a join multiplies rows. A build infers this from source metadata, checks against the data, registered documents, and a language model, and the agent reads it in any declared language.
+    link: /docs/semantic-catalog
+  - title: People judge instead of writing
+    details: Each piece of inferred knowledge arrives as a candidate with its rationale. A user policy lets machine judgement adopt what the signals support and routes the rest to a review queue, so the owner of the data's meaning decides rather than documents.
     link: /examples/agent-loop/README
+  - title: Query the data where it lives
+    details: SQL across registered PostgreSQL and MySQL sources runs in an embedded DuckDB engine, one process per command with no service to run. Results come back as versioned JSON that an AI agent drives through the packaged Query Agent Skill.
+    link: /guide/getting-started
 ---
