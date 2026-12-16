@@ -1,13 +1,21 @@
 import type { ReactNode } from "react";
+import { Inline } from "@/components/markdown";
 import { Failure, Loading, PageHead } from "@/components/page";
 import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
 import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
-import type { ElementKnowledge, ReviewItem, RootLevel, TableLevel } from "@/lib/api";
+import type {
+  ElementKnowledge,
+  Review,
+  ReviewItem,
+  RootLevel,
+  TableLevel,
+  Target,
+} from "@/lib/api";
 import { useBuildActivity } from "@/lib/build";
 import { predicateName, suggestionName, t } from "@/lib/i18n";
 import { useCatalog, useDomain, useReview, useSources, useTasks } from "@/lib/queries";
 import { href } from "@/lib/route";
-import { cn, elementLabel } from "@/lib/utils";
+import { cn, elementLabel, valueText } from "@/lib/utils";
 
 export function allElements(root: RootLevel): ElementKnowledge[] {
   const elements = [...root.domainWide];
@@ -125,6 +133,86 @@ function TableCounts({ table }: { table: TableLevel }) {
   );
 }
 
+/**
+ * The review's items under the table that lists them first, each item once; items of no table
+ * (concepts, terms, calendars) come under their own heading.
+ */
+function pendingByTable(groups: Review["groups"]): { table: string | null; items: ReviewItem[] }[] {
+  const seen = new Set<string>();
+  return groups
+    .map(({ table, items }) => ({
+      table,
+      items: items.filter((item) => {
+        const key = itemKey(item);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }),
+    }))
+    .filter(({ items }) => items.length > 0);
+}
+
+/** What the owner is asked: the review material's question, or else the proposed value itself. */
+function askedText(item: ReviewItem): string {
+  if (item.item === "conflict") {
+    return item.eligible.map((fact) => valueText(fact.revision.value)).join(" / ");
+  }
+  return (
+    item.evaluation.record.evaluator.reviewMaterial?.question ?? valueText(item.fact.revision.value)
+  );
+}
+
+/**
+ * An element's name below its heading: under a table, the part after the table; under no table,
+ * its kind and name.
+ */
+function elementUnder({ element, elementKind }: Target, table: string | null): string {
+  const label = elementLabel(element);
+  if (!table) return `${elementKind.toLowerCase().replaceAll("_", "-")}:${label}`;
+  return label.startsWith(`${table}.`) && !label.includes("⇔")
+    ? label.slice(table.length + 1)
+    : label;
+}
+
+function PendingRow({ item, table }: { item: ReviewItem; table: string | null }) {
+  const suggestion = itemSuggestion(item);
+  return (
+    <li className="border-t border-line-soft first:border-t-0">
+      <a
+        href={href("review", { item: item.target.factAddress })}
+        className="group grid grid-cols-[12px_minmax(0,1fr)_auto] gap-x-[9px] px-[18px] py-3 no-underline hover:bg-white/[0.022]"
+      >
+        <span className="pt-[5px]">
+          <Glyph state={item.item === "conflict" ? "conflict" : "review"} />
+        </span>
+        <span className="min-w-0">
+          <span className="line-clamp-2 text-[13.5px] leading-[1.7] text-prose group-hover:text-bright">
+            <Inline text={askedText(item)} />
+          </span>
+          <span className="mt-1 flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
+            <span className="shrink-0">{predicateName(item.target.predicate)}</span>
+            <span className="truncate font-mono text-faint">
+              {elementUnder(item.target, table)}
+            </span>
+          </span>
+        </span>
+        <span className="pt-[3px] text-right text-xs whitespace-nowrap text-muted-foreground">
+          {item.item === "conflict" ? (
+            <span className="text-conflict">{t("state.conflict")}</span>
+          ) : (
+            suggestion && (
+              <>
+                {t("review.suggestion")}{" "}
+                <b className="font-medium text-[#c9ced5]">{suggestionName(suggestion)}</b>
+              </>
+            )
+          )}
+        </span>
+      </a>
+    </li>
+  );
+}
+
 export function HomeView() {
   const catalog = useCatalog();
   const review = useReview();
@@ -222,34 +310,23 @@ export function HomeView() {
           ) : items.length === 0 ? (
             <p className="m-0 px-[18px] py-4 text-muted-foreground">{t("home.noPending")}</p>
           ) : (
-            <ul className="m-0 list-none p-0">
-              {items.map((item) => (
-                <li key={itemKey(item)} className="border-t border-line-soft first:border-t-0">
-                  <a
-                    href={href("review", { item: item.target.factAddress })}
-                    className="flex gap-4 px-[18px] py-[11px] no-underline hover:bg-white/[0.022]"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-[9px] font-medium">
-                        <Glyph state={item.item === "conflict" ? "conflict" : "review"} />
-                        {predicateName(item.target.predicate)}
-                      </div>
-                      <div className="mt-0.5 pl-[21px] font-mono text-xs break-words text-muted-foreground">
-                        {elementLabel(item.target.element)}
-                      </div>
-                    </div>
-                    {itemSuggestion(item) && (
-                      <span className="shrink-0 pt-px text-xs whitespace-nowrap text-muted-foreground">
-                        {t("review.suggestion")}{" "}
-                        <b className="font-medium text-[#c9ced5]">
-                          {suggestionName(itemSuggestion(item))}
-                        </b>
-                      </span>
-                    )}
-                  </a>
-                </li>
+            <div>
+              {pendingByTable(review.data?.groups ?? []).map(({ table, items: pending }) => (
+                <section key={table ?? ""} aria-label={table ?? t("review.domainWide")}>
+                  <h3 className="m-0 flex items-baseline gap-2 border-t border-border bg-well px-[18px] py-1.5 text-xs font-medium text-muted-foreground">
+                    <span className={cn(table ? "font-mono text-ink-2" : "text-ink-2")}>
+                      {table ?? t("review.domainWide")}
+                    </span>
+                    <span className="font-mono text-faint">{pending.length}</span>
+                  </h3>
+                  <ul className="m-0 list-none p-0">
+                    {pending.map((item) => (
+                      <PendingRow key={itemKey(item)} item={item} table={table} />
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           )}
         </Card>
         <div className="flex flex-col gap-4">
