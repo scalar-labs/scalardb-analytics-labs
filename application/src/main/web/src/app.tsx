@@ -259,7 +259,9 @@ export function App() {
   const route = useRoute();
   const workspace = useWorkspace();
   return (
-    <div className="grid h-full grid-cols-[208px_minmax(0,1fr)_384px] grid-rows-[52px_minmax(0,1fr)]">
+    // The agent pane widens to about 40% of the window while it holds focus or is pinned, never
+    // narrower than its normal 384px and leaving the page at least 760px beside the nav.
+    <div className="grid h-full grid-cols-[208px_minmax(0,1fr)_384px] grid-rows-[52px_minmax(0,1fr)] transition-[grid-template-columns] duration-200 ease-out has-[>aside[data-expanded=true]]:grid-cols-[208px_minmax(0,1fr)_max(384px,min(42vw,calc(100vw-968px)))] motion-reduce:transition-none">
       <Header />
       <Navigation current={route.view} />
       <main className="min-h-0 overflow-auto px-7 pt-[26px] pb-10">
