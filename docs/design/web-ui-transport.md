@@ -34,8 +34,10 @@ The gRPC contract is the planned management contract, but designing and versioni
 change than the Web UI needs to start. The CLI envelopes are already versioned and released, so an
 API that returns them adds no new format to keep compatible apart from its paths.
 
-The server is the JDK's built-in HTTP server and the Web UI is static HTML, CSS, and JavaScript in
-the application jar, so the build and the distribution gain no dependency or toolchain.
+The server is the JDK's built-in HTTP server, so the distribution gains no runtime dependency. The
+Web UI is a React application styled with Tailwind CSS and shadcn/ui components, built with Vite
+into static files in the application jar. Its build needs Node.js; the archive runs it with Java
+alone, and carries the bundled packages' licenses in `licenses/web-ui`.
 
 ## Alternatives considered
 

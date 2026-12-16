@@ -36,7 +36,9 @@ import org.jspecify.annotations.Nullable;
 public final class WebServer implements AutoCloseable {
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final String ASSETS = "/META-INF/scalardb-analytics/web/";
-  private static final Pattern ASSET = Pattern.compile("[a-z0-9-]+\\.(html|js|css|svg)");
+  // index.html, and the files the Web UI build puts in assets/ with a content hash in their names.
+  private static final Pattern ASSET =
+      Pattern.compile("(index\\.html|assets/[A-Za-z0-9_-]+\\.(js|css|svg|woff2))");
   private static final Pattern SESSION_PATH =
       Pattern.compile("/api/agent/sessions/([0-9a-f-]{36})/(messages|events|cancel)");
   private static final long LONGEST_EVENT_WAIT_MILLIS = 30_000;
@@ -274,16 +276,23 @@ public final class WebServer implements AutoCloseable {
         respond(exchange, 404, error("NOT_FOUND", "Not found."));
         return;
       }
+      var extension = name.substring(name.lastIndexOf('.') + 1);
       var type =
-          switch (matcher.group(1)) {
+          switch (extension) {
             case "html" -> "text/html; charset=utf-8";
             case "js" -> "text/javascript; charset=utf-8";
             case "css" -> "text/css; charset=utf-8";
+            case "woff2" -> "font/woff2";
             default -> "image/svg+xml";
           };
       var bytes = stream.readAllBytes();
       exchange.getResponseHeaders().set("Content-Type", type);
-      exchange.getResponseHeaders().set("Cache-Control", "no-cache");
+      // A hashed asset never changes; the page is revalidated so it names the current ones.
+      exchange
+          .getResponseHeaders()
+          .set(
+              "Cache-Control",
+              name.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache");
       exchange.sendResponseHeaders(200, bytes.length);
       exchange.getResponseBody().write(bytes);
     }

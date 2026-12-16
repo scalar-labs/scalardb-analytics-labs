@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --color-ink: #1d2433;
+  --color-ink-2: #4b5563;
+  --color-muted: #6b7280;
+  --color-line: #e3e6eb;
+  --color-line-2: #cfd5dd;
+  --color-side: #f7f8fa;
+  --color-brand: #1f6fb5;
+  --color-brand-soft: #dbe9f6;
+  --color-brand-ink: #175a94;
+  --color-ok: #2e8b3e;
+  --color-ok-soft: #e8f4ea;
+  --color-warn: #b26a00;
+  --color-warn-soft: #fdf3e1;
+  --color-bad: #c0392b;
+  --color-bad-soft: #fbeceb;
+  --color-labs: #58b947;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-white font-sans text-[14px] leading-relaxed text-ink;
+  }
+}
