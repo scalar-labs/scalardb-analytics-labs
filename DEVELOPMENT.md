@@ -29,9 +29,7 @@ embedded Physical Catalog and packaging the connectors also needs:
 - network access to the GitHub release of the public `scalar-labs/scalardb-analytics-connectors`
   repository. Gradle downloads the connectors distribution for the build host from it, or uses a
   locally built package that the `connectorsArchive` Gradle property names; see
-  [`connector/README.md`](connector/README.md). No GitHub token is needed, but one raises the API
-  rate limit: the `githubToken` Gradle property, the `GITHUB_TOKEN` or `GH_TOKEN` environment
-  variable, or a `gh` CLI login.
+  [`connector/README.md`](connector/README.md).
 - credentials for the private ScalarDB SQL package registry, as the `gprUsername` and
   `gprPassword` Gradle properties or the `GPR_USERNAME` and `GPR_PASSWORD` environment variables
 
@@ -183,9 +181,8 @@ versioned separately and pinned in [`gradle/libs.versions.toml`](gradle/libs.ver
 The [`Package`](.github/workflows/package.yml) workflow builds the distribution archive of every
 platform on pull requests and on `main`. The Linux jobs also run `check`, `distSmokeTest`, and
 `queryAcceptanceTest`; the macOS job only builds, because its runners have no Docker. The workflow
-reads the `upstream/scalardb-analytics` submodule, the `scalar-labs/scalardb-analytics-connectors`
-releases, and the ScalarDB SQL package registry with the organization secret `CR_PAT`, which
-`scalar-labs/scalardb-analytics` uses for the same registry.
+reads the `upstream/scalardb-analytics` submodule and the ScalarDB SQL package registry with the
+organization secret `CR_PAT`, which `scalar-labs/scalardb-analytics` uses for the same registry.
 
 ## Release
 
