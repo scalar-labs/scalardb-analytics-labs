@@ -15,9 +15,10 @@ committed to this repository. The build fails when the archive's SHA-256 digest 
 one recorded for its platform in [`build.gradle.kts`](build.gradle.kts); to update the
 distribution, change the version and those digests together.
 
-The connectors repository is private, so the download needs a GitHub token that can read it: the
-`githubToken` Gradle property, the `GITHUB_TOKEN` or `GH_TOKEN` environment variable, or, when none
-is set, the token of a `gh` CLI login. The archive is downloaded once and reused until the version
+The connectors repository is public, so the download needs no GitHub token. When one is available,
+the build sends it to raise the GitHub API rate limit: the `githubToken` Gradle property, the
+`GITHUB_TOKEN` or `GH_TOKEN` environment variable, or, when none is set, the token of a `gh` CLI
+login. The archive is downloaded once and reused until the version
 or digest changes.
 
 To build against a package that has no release, such as one built from the connectors repository's
