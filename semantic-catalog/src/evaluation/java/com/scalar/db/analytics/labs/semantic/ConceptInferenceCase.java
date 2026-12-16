@@ -27,7 +27,6 @@ import com.scalar.db.analytics.labs.semantic.evaluation.EvaluationCase;
 import com.scalar.db.analytics.labs.semantic.evaluation.Models;
 import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
 import com.scalar.db.analytics.labs.semantic.model.FactRevision;
-import com.scalar.db.analytics.labs.semantic.model.Urns;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ElementKind;
 import java.sql.SQLException;
@@ -184,7 +183,9 @@ final class ConceptInferenceCase implements EvaluationCase {
 
   /**
    * The customer and order concepts are related, each order to exactly one customer and each
-   * customer to any number of orders, in whichever direction the relationship was proposed.
+   * customer to any number of orders, in whichever direction the relationship was proposed. Every
+   * relationship between the two must say so: one with another multiplicity, or one stating that
+   * they are the same object, is wrong.
    */
   private static Outcome customerPlacesOrders(CaseRun run) {
     var customer = concept(run, CUSTOMERS, Vocabulary.ROW_CONCEPT);
@@ -211,11 +212,10 @@ final class ConceptInferenceCase implements EvaluationCase {
             + backward);
   }
 
+  /** The multiplicities of every relationship from one concept to the other. */
   private static List<JsonNode> relationship(CaseRun run, String from, String to) {
-    var edge =
-        Urns.edge(
-            run.scenario().domain, ElementKind.CONCEPT_RELATIONSHIP, List.of(from), List.of(to));
-    return run.proposedBy(CONCEPT, edge, Vocabulary.MULTIPLICITY).stream()
+    return CaseRun.edges(run.scenario(), ElementKind.CONCEPT_RELATIONSHIP, from, to).stream()
+        .flatMap(edge -> run.proposedBy(CONCEPT, edge, Vocabulary.MULTIPLICITY).stream())
         .map(FactRevision::value)
         .toList();
   }

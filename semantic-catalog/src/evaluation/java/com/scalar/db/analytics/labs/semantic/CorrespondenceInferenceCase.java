@@ -23,6 +23,7 @@ import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
 import com.scalar.db.analytics.labs.semantic.evaluation.ReaderQuestion;
 import com.scalar.db.analytics.labs.semantic.model.FactRevision;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
+import com.scalar.db.analytics.labs.semantic.model.Vocabulary.CheckResult;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ValidationMethod;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -124,10 +125,9 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
    * there is none.
    */
   static Optional<Found> emailExistence(CaseRun run) {
-    for (var edge :
-        List.of(
-            run.correspondence(CUSTOMER_EMAIL, MEMBER_EMAIL),
-            run.correspondence(MEMBER_EMAIL, CUSTOMER_EMAIL))) {
+    var edges = new ArrayList<>(run.correspondences(CUSTOMER_EMAIL, MEMBER_EMAIL));
+    edges.addAll(run.correspondences(MEMBER_EMAIL, CUSTOMER_EMAIL));
+    for (var edge : edges) {
       var existence = run.proposedBy(CORRESPONDENCE, edge, Vocabulary.EXISTENCE);
       if (!existence.isEmpty()) {
         return Optional.of(new Found(edge, existence));
@@ -205,15 +205,19 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
         definitions);
   }
 
+  /** A data check supports the existence; one that refutes it or cannot decide does not. */
   private static Outcome dataSupport(Found found) {
-    var methods =
-        found.existence().stream()
-            .flatMap(fact -> fact.checks().stream())
-            .map(check -> check.method())
-            .toList();
-    return methods.contains(ValidationMethod.DATA_CHECK)
-        ? new Outcome.Passed()
-        : new Outcome.Failed("its existence is supported only by " + methods);
+    var checks = found.existence().stream().flatMap(fact -> fact.checks().stream()).toList();
+    if (checks.stream()
+        .anyMatch(
+            check ->
+                check.method() == ValidationMethod.DATA_CHECK
+                    && check.result() == CheckResult.SUPPORTED)) {
+      return new Outcome.Passed();
+    }
+    return new Outcome.Failed(
+        "no data check supports its existence: "
+            + checks.stream().map(check -> check.method() + " " + check.result()).toList());
   }
 
   /** No correspondence between a customer number and a member number, in either direction. */
@@ -225,8 +229,9 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
     var proposed = new ArrayList<String>();
     for (var customer : List.of(CUSTOMER_ID, ORDER_CUSTOMER_ID)) {
       for (var member : List.of(MEMBER_ID, SALE_MEMBER_ID)) {
-        for (var edge :
-            List.of(run.correspondence(customer, member), run.correspondence(member, customer))) {
+        var edges = new ArrayList<>(run.correspondences(customer, member));
+        edges.addAll(run.correspondences(member, customer));
+        for (var edge : edges) {
           if (!run.proposedBy(CORRESPONDENCE, edge, Vocabulary.EXISTENCE).isEmpty()) {
             proposed.add(customer + " and " + member);
           }

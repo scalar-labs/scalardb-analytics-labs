@@ -9,8 +9,11 @@ import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
 import com.scalar.db.analytics.labs.semantic.model.BuildTask;
 import com.scalar.db.analytics.labs.semantic.model.FactRevision;
 import com.scalar.db.analytics.labs.semantic.model.Urns;
+import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ElementKind;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -38,17 +41,38 @@ record CaseRun(
     return EcPosSample.element(scenario, element.kind(), element.identifier());
   }
 
-  /** The URN of the identifier correspondence from one Field to another. */
-  String correspondence(String from, String to) {
-    return correspondence(scenario, from, to);
+  /** The identifier correspondences from one Field to another, whatever their normalization. */
+  List<String> correspondences(String from, String to) {
+    return correspondences(scenario, from, to);
   }
 
-  static String correspondence(Scenario s, String from, String to) {
-    return Urns.edge(
-        s.domain,
+  static List<String> correspondences(Scenario s, String from, String to) {
+    return edges(
+        s,
         ElementKind.IDENTIFIER_CORRESPONDENCE,
-        List.of(EcPosSample.element(s, ElementKind.FIELD, from)),
-        List.of(EcPosSample.element(s, ElementKind.FIELD, to)));
+        EcPosSample.element(s, ElementKind.FIELD, from),
+        EcPosSample.element(s, ElementKind.FIELD, to));
+  }
+
+  /**
+   * The edges of a kind from one element to another that have an existence Fact. Edges between the
+   * same ends that differ in what identifies them otherwise, such as a correspondence's
+   * normalization or a concept relationship's kind, get the URN with a sequence number appended.
+   */
+  static List<String> edges(Scenario s, ElementKind kind, String from, String to) {
+    var base = Urns.edge(s.domain, kind, List.of(from), List.of(to));
+    var found = new ArrayList<String>();
+    if (!EcPosSample.facts(s, base, Vocabulary.EXISTENCE).isEmpty()) {
+      found.add(base);
+    }
+    // Sequence numbers are taken in order from 2, so the first one without an edge ends them.
+    for (var number = 2; ; number++) {
+      var numbered = Urns.numbered(base, number);
+      if (EcPosSample.facts(s, numbered, Vocabulary.EXISTENCE).isEmpty()) {
+        return found;
+      }
+      found.add(numbered);
+    }
   }
 
   /** Whether the Generator ran at all. */
@@ -99,11 +123,36 @@ record CaseRun(
     return EcPosSample.facts(scenario, element, predicate);
   }
 
-  /** The Facts at the address that the Generator proposed last. */
+  /**
+   * The latest revision of each Fact at the address that the Generator proposed. A Fact is found by
+   * the commits of the Generator's runs, since a later acceptance by another Generator, such as a
+   * data check adding its result, replaces the provenance its latest revision gives.
+   */
   List<FactRevision> proposedBy(String generator, String element, String predicate) {
+    var commits =
+        finished.stream()
+            .filter(task -> runs(task, generator))
+            .map(BuildTask::status)
+            .filter(BuildTask.Status.Succeeded.class::isInstance)
+            .map(status -> ((BuildTask.Status.Succeeded) status).result())
+            .filter(BuildTask.Result.Generated.class::isInstance)
+            .map(result -> ((BuildTask.Result.Generated) result).commit())
+            .filter(Objects::nonNull)
+            .toList();
     return facts(element, predicate).stream()
-        .filter(fact -> fact.provenance().path("generator").asText().equals(generator))
+        .filter(fact -> commits.stream().anyMatch(commit -> acceptedAt(generator, fact, commit)))
         .toList();
+  }
+
+  /** Whether the Generator accepted the Fact at the commit. */
+  private boolean acceptedAt(String generator, FactRevision fact, long commit) {
+    return scenario
+        .at(commit, snapshot -> snapshot.latestRevision(fact.fact()))
+        .filter(
+            revision ->
+                revision.event().commit() == commit
+                    && revision.provenance().path("generator").asText().equals(generator))
+        .isPresent();
   }
 
   /** The Facts proposed at the address; empty when there are none or the Generator failed. */

@@ -146,10 +146,9 @@ final class RejectedCorrespondenceCase implements EvaluationCase {
 
   private static List<FactRevision> numberExistence(Scenario s) {
     var facts = new ArrayList<FactRevision>();
-    for (var edge :
-        List.of(
-            CaseRun.correspondence(s, CUSTOMER_ID, MEMBER_ID),
-            CaseRun.correspondence(s, MEMBER_ID, CUSTOMER_ID))) {
+    var edges = new ArrayList<>(CaseRun.correspondences(s, CUSTOMER_ID, MEMBER_ID));
+    edges.addAll(CaseRun.correspondences(s, MEMBER_ID, CUSTOMER_ID));
+    for (var edge : edges) {
       facts.addAll(EcPosSample.facts(s, edge, Vocabulary.EXISTENCE));
     }
     return facts;
