@@ -8,7 +8,8 @@ at a time, and translates the host's output into the product's agent events. Two
 
 - `claude` runs a locally installed, signed-in Claude Code as `claude -p` once per turn, with
   `stream-json` output, the distribution's Claude Code plugin, and its tools limited to the plugin's
-  CLI wrapper and skills. Later turns resume the first turn's Claude Code session. An appended
+  CLI wrapper and skills. No user, project, or local settings file and no MCP server is loaded, so
+  none can add tools or approvals; managed settings still apply. Later turns resume the first turn's Claude Code session. An appended
   system prompt says only what the Web UI changes about the session: the CLI path, that the Web UI
   runs the watching build, and that the person may answer on the review screen.
 - `command` runs a configured shell command once per turn, to connect another agent host. It reads

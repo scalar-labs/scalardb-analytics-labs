@@ -508,6 +508,8 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
           variant="ghost"
           size="icon"
           onClick={reset}
+          // A running turn can still change the catalog; it is stopped and ended before it is left.
+          disabled={running}
           title={t("chat.new")}
           aria-label={t("chat.new")}
         >

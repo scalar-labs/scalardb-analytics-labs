@@ -13,46 +13,37 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Runs one agent turn as a subprocess: writes the message to its standard input, passes each line
- * of its standard output to a reader, and reports how the turn ended. Only one turn runs at a time
- * per conversation, which the conversation ensures.
+ * of its standard output to a reader, and reports how the turn ended.
  */
 final class ProcessTurn {
   private static final int ERROR_TAIL = 4096;
 
-  private final AtomicBoolean cancelled = new AtomicBoolean();
-  private volatile @Nullable Process process;
-
-  /** Stops the running process and everything it started. */
-  void cancel() {
-    cancelled.set(true);
-    var running = process;
-    if (running != null) {
-      running.descendants().forEach(ProcessHandle::destroy);
-      running.destroy();
-    }
-  }
+  private ProcessTurn() {}
 
   /**
-   * Runs the command and blocks until it exits.
+   * Runs the command and blocks until it exits or the turn is cancelled.
    *
+   * @param cancellation stops the turn; one stopped before the process starts never runs it
    * @param lines reads each output line; a line it cannot use it ignores
    * @param completed decides, from the exit code, whether a turn that was not cancelled completed;
    *     returns the failure message, or null when it completed
    */
-  AgentEvent.TurnEnd run(
+  static AgentEvent.TurnEnd run(
       List<String> command,
       Path directory,
       Map<String, String> environment,
       String message,
+      TurnCancellation cancellation,
       Consumer<String> lines,
       ExitInterpretation completed) {
-    cancelled.set(false);
+    if (cancellation.cancelled()) {
+      return new AgentEvent.TurnEnd(AgentEvent.Outcome.CANCELLED, null);
+    }
     var builder = new ProcessBuilder(command).directory(directory.toFile());
     builder.environment().putAll(environment);
     Process started;
@@ -62,7 +53,9 @@ final class ProcessTurn {
       return new AgentEvent.TurnEnd(
           AgentEvent.Outcome.FAILED, "The agent could not be started: " + e.getMessage());
     }
-    process = started;
+    if (!cancellation.attach(started)) {
+      return new AgentEvent.TurnEnd(AgentEvent.Outcome.CANCELLED, null);
+    }
     var errors = new StringBuilder();
     var errorReader = Thread.ofVirtual().start(() -> keepTail(started.getErrorStream(), errors));
     try {
@@ -79,13 +72,13 @@ final class ProcessTurn {
           lines.accept(line);
         }
       } catch (IOException e) {
-        if (!cancelled.get()) {
+        if (!cancellation.cancelled()) {
           throw new UncheckedIOException(e);
         }
       }
       var exitCode = started.waitFor();
       errorReader.join();
-      if (cancelled.get()) {
+      if (cancellation.cancelled()) {
         return new AgentEvent.TurnEnd(AgentEvent.Outcome.CANCELLED, null);
       }
       String error;
@@ -97,11 +90,11 @@ final class ProcessTurn {
           ? new AgentEvent.TurnEnd(AgentEvent.Outcome.COMPLETED, null)
           : new AgentEvent.TurnEnd(AgentEvent.Outcome.FAILED, failure);
     } catch (InterruptedException e) {
-      cancel();
+      cancellation.cancel();
       Thread.currentThread().interrupt();
       return new AgentEvent.TurnEnd(AgentEvent.Outcome.CANCELLED, null);
     } finally {
-      process = null;
+      cancellation.detach();
     }
   }
 

@@ -16,7 +16,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { api, type QueryResult } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { valueText } from "@/lib/utils";
+
+/** A result value as the query returned it: text as it is, NULL marked, anything else as JSON. */
+function Value({ value }: { value: unknown }) {
+  if (value === null || value === undefined) {
+    return <span className="text-faint italic">NULL</span>;
+  }
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
 
 export function QueryView() {
   const [sql, setSql] = useState("");
@@ -72,7 +79,7 @@ export function QueryView() {
                       key={columnIndex}
                       className="font-mono text-[13px] whitespace-pre-wrap"
                     >
-                      {valueText(value)}
+                      <Value value={value} />
                     </TableCell>
                   ))}
                 </TableRow>

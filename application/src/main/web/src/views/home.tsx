@@ -5,6 +5,7 @@ import { Card, CardAction, CardHeader, CardTitle } from "@/components/ui/card";
 import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
 import type {
   ElementKnowledge,
+  FactRevision,
   Review,
   ReviewItem,
   RootLevel,
@@ -40,9 +41,37 @@ export function distinctItems(groups: { items: ReviewItem[] }[]): ReviewItem[] {
   return [...seen.values()];
 }
 
-/** A review item's key: an item of the same Fact Address and kind is the same item. */
+/**
+ * A review item's key. A conflict is one per Fact Address; candidates and retirements are one per
+ * Fact and the need that listed it, since several Facts can await consent at one address.
+ */
 export function itemKey(item: ReviewItem): string {
-  return `${item.target.factAddress} ${item.item}`;
+  return item.item === "conflict"
+    ? `${item.target.factAddress} conflict`
+    : `${item.fact.revision.fact} ${item.item} ${item.needArose}`;
+}
+
+/**
+ * The confirmed Fact Addresses by how their selected Fact was confirmed, counted as the catalog's
+ * own counts are: an address once, though a correspondence is listed under both of its tables,
+ * and a conflict's still selected Fact as confirmed.
+ */
+export function confirmedByPath(root: RootLevel): { human: number; machine: number } {
+  const paths = new Map<string, FactRevision["confirmationPath"]>();
+  for (const element of allElements(root)) {
+    for (const address of element.predicates.addresses) {
+      const { knowledge } = address;
+      const selected =
+        knowledge.status === "selected"
+          ? knowledge.fact
+          : knowledge.status === "conflict"
+            ? knowledge.selected
+            : null;
+      if (selected) paths.set(address.factAddress, selected.revision.confirmationPath);
+    }
+  }
+  const human = [...paths.values()].filter((path) => path === "HUMAN_CONSENT").length;
+  return { human, machine: paths.size - human };
 }
 
 export function itemSuggestion(item: ReviewItem): string | undefined {
@@ -223,15 +252,7 @@ export function HomeView() {
   if (catalog.error) return <Failure error={catalog.error} />;
   if (!catalog.data) return <Loading />;
 
-  let byHuman = 0;
-  let byMachine = 0;
-  for (const element of allElements(catalog.data.level)) {
-    for (const address of element.predicates.addresses) {
-      if (address.knowledge.status !== "selected") continue;
-      if (address.knowledge.fact.revision.confirmationPath === "HUMAN_CONSENT") byHuman++;
-      else byMachine++;
-    }
-  }
+  const { human: byHuman, machine: byMachine } = confirmedByPath(catalog.data.level);
   const items = review.data ? distinctItems(review.data.groups) : [];
   const states = tasks.data?.tasks.map((task) => task.status.state) ?? [];
   const buildState = activity?.state ?? "stopped";

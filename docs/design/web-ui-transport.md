@@ -9,7 +9,9 @@ that command's versioned envelope unchanged: `GET /api/semantic/review` returns 
 `semantic review` prints, and a classified failure returns the CLI's error envelope with an HTTP
 status that matches its code. A `GET` takes the command's options from its query string, a `POST`
 from the members of its JSON object body, and a command that reads a JSON file, such as
-`semantic answer`, takes the body as that file. A request cannot set `--workspace` or `--file`.
+`semantic answer`, takes the body as that file. A request cannot set `--workspace` or `--file`, and
+its values reach the command only as values: each option is passed with its value in one argument,
+a positional argument follows the end of options, and no argument names a file of arguments.
 
 The API adds only what the Web UI needs beyond single commands: starting and stopping a watching
 build inside the process, and agent sessions (see
@@ -17,7 +19,8 @@ build inside the process, and agent sessions (see
 
 The server answers only requests addressed to its own loopback host and port, so a page reached
 through DNS rebinding is refused, and accepts a write only as JSON from its own origin, which a page
-of another origin cannot send without a preflight the server never grants.
+of another origin cannot send without a preflight the server never grants. No page of another site
+may frame it, so none can lure the owner into answering through an overlay.
 
 **[Planned]** The versioned protobuf contract over gRPC, with its REST mapping, replaces this API as
 the Web UI's contract (see [`../application.md`](../application.md#interfaces)).

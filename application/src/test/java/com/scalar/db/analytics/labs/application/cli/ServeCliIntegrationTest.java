@@ -294,6 +294,8 @@ class ServeCliIntegrationTest {
     var page = get("/");
     assertThat(page.statusCode()).isEqualTo(200);
     assertThat(page.body()).contains("<title>ScalarDB Analytics</title>");
+    // No page of another site may frame the Web UI.
+    assertThat(page.headers().firstValue("X-Frame-Options")).hasValue("DENY");
 
     // A form post from another page cannot send JSON without asking first.
     var form =
@@ -329,6 +331,12 @@ class ServeCliIntegrationTest {
     var elsewhere = get("/api/semantic/tasks?workspace=" + encode("/tmp"));
     assertThat(elsewhere.statusCode()).isEqualTo(400);
     assertThat(json(elsewhere).get("code").textValue()).isEqualTo("INVALID_REQUEST");
+    // Nor through a file of arguments, which a request names as a value or an argument.
+    var arguments = temporaryDirectory.resolve("arguments");
+    Files.writeString(arguments, "--workspace\n" + temporaryDirectory.resolve("elsewhere") + "\n");
+    var named = get("/api/sources/" + encode("@" + arguments));
+    // It stays the name of a source, not the options the file holds.
+    assertThat(json(named).get("code").textValue()).isEqualTo("SOURCE_NOT_FOUND");
 
     // A classified failure keeps the CLI's error envelope.
     var missing = get("/api/semantic/tasks?task=999999");

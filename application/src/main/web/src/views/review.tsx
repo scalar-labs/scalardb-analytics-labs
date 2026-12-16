@@ -917,18 +917,23 @@ export function ReviewView({ params }: { params: Record<string, string> }) {
             </div>
           </nav>
           <div className="min-w-0">
-            {entries.map((entry, index) => (
-              <Proposal
-                key={entry.key}
-                entry={entry}
-                index={index}
-                total={entries.length}
-                given={given}
-                highlighted={factsOf(entry.item).some((fact) => presented.has(fact))}
-                active={current === index}
-                onRecorded={onRecorded}
-              />
-            ))}
+            {entries.map((entry, index) => {
+              const isPresented = factsOf(entry.item).some((fact) => presented.has(fact));
+              return (
+                <Proposal
+                  key={entry.key}
+                  entry={entry}
+                  index={index}
+                  total={entries.length}
+                  // The agent's presentation covers only the Facts it presented; an answer to
+                  // another proposal goes with a presentation of this screen.
+                  given={isPresented ? given : undefined}
+                  highlighted={isPresented}
+                  active={current === index}
+                  onRecorded={onRecorded}
+                />
+              );
+            })}
             {/* Room for the last proposal to reach the top, where the keys follow it. */}
             <div
               id="proposal-end"

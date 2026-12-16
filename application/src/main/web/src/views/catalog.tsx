@@ -423,14 +423,17 @@ function Correspondence({
 }) {
   const ends = correspondenceEnds(element.element.element);
   const definition = addressOf(element, "business-definition");
-  const end = (field: string) => {
-    const owner = tableOfField(field);
+  // An end's columns are of one table; several are shown together, as `orders.(id, region)`.
+  const end = (fields: string[]) => {
+    const owner = tableOfField(fields[0] ?? "");
+    const names = fields.map(elementName).join(", ");
+    const columns = fields.length > 1 ? `(${names})` : names;
     return owner === table.canonical ? (
-      <Mono>{elementName(field)}</Mono>
+      <Mono>{columns}</Mono>
     ) : (
       <span>
         <TableLink canonical={owner} domain={domain} />
-        <span className="font-mono text-[0.92em] text-bright">.{elementName(field)}</span>
+        <span className="font-mono text-[0.92em] text-bright">.{columns}</span>
       </span>
     );
   };
