@@ -1,0 +1,13 @@
+/*
+ * The home page has no hero image, so the hero text spans the container
+ * instead of leaving the image's column empty.
+ */
+.VPHome .VPHero:not(.has-image) .main {
+	width: 100%;
+}
+
+.VPHome .VPHero:not(.has-image) .name,
+.VPHome .VPHero:not(.has-image) .text,
+.VPHome .VPHero:not(.has-image) .tagline {
+	max-width: none;
+}
