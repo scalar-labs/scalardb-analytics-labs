@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Chat } from "@/chat/chat";
 import { Failure } from "@/components/page";
 import { BuildIndicator, Glyph, type KnowledgeState } from "@/components/ui/glyph";
-import { type MessageKey, t } from "@/lib/i18n";
+import { type Language, language, type MessageKey, setLanguage, t } from "@/lib/i18n";
 import { useBuild, useDomain, useReview, useTasks, useWorkspace } from "@/lib/queries";
 import { href, useRoute, type View } from "@/lib/route";
 import { BuildView } from "@/views/build";
@@ -129,6 +129,7 @@ function Header() {
             </>
           )}
         </a>
+        <LanguageSwitch />
         {pending !== null && pending > 0 && (
           <a
             href={href("review")}
@@ -140,6 +141,30 @@ function Header() {
         )}
       </div>
     </header>
+  );
+}
+
+/** The display language: English or Japanese. */
+function LanguageSwitch() {
+  const options: { value: Language; label: string }[] = [
+    { value: "en", label: "EN" },
+    { value: "ja", label: "日本語" },
+  ];
+  return (
+    <fieldset className="flex items-center rounded-md border border-border p-0.5 text-xs">
+      <legend className="sr-only">{t("header.language")}</legend>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={language === option.value}
+          onClick={() => setLanguage(option.value)}
+          className="rounded-[4px] px-2 py-0.5 text-muted-foreground hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-foreground"
+        >
+          {option.label}
+        </button>
+      ))}
+    </fieldset>
   );
 }
 

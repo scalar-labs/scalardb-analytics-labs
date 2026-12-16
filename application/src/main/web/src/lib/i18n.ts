@@ -1,5 +1,5 @@
-// Screen text in the reader's language: Japanese for a Japanese browser, English otherwise.
-// Catalog content is shown as recorded; only the screen's own words are translated here.
+// Screen text in the reader's chosen language: English unless the person chose Japanese. Catalog
+// content is shown as recorded; only the screen's own words are translated here.
 
 const ja = {
   "nav.home": "ホーム",
@@ -90,6 +90,7 @@ const ja = {
   "header.domain": "ドメイン",
   "header.succeeded": "成功",
   "header.failed": "失敗",
+  "header.language": "表示言語",
   "nav.legend": "状態の表記",
   "home.confirmed": "確定した知識",
   "home.confirmedNote": "AI が確定 {machine}、人が確定 {human}",
@@ -214,6 +215,7 @@ const en: Record<MessageKey, string> = {
   "header.domain": "Domain",
   "header.succeeded": "succeeded",
   "header.failed": "failed",
+  "header.language": "Display language",
   "nav.legend": "State legend",
   "home.confirmed": "Confirmed knowledge",
   "home.confirmedNote": "{machine} by the AI, {human} by people",
@@ -246,7 +248,22 @@ const en: Record<MessageKey, string> = {
   "common.snapshot": "Catalog snapshot",
 };
 
-export const language = navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
+export type Language = "en" | "ja";
+
+const LANGUAGE_KEY = "language";
+
+/** The screen's language, as the person last chose it; English by default. */
+export const language: Language = localStorage.getItem(LANGUAGE_KEY) === "ja" ? "ja" : "en";
+
+/**
+ * Switches the screen's language. The text is chosen when the page loads, so the page reloads; the
+ * route and the agent session survive, as they live in the URL and session storage.
+ */
+export function setLanguage(next: Language): void {
+  if (next === language) return;
+  localStorage.setItem(LANGUAGE_KEY, next);
+  location.reload();
+}
 
 export function t(key: MessageKey, values: Record<string, string | number> = {}): string {
   const text = (language === "ja" ? ja : en)[key];
