@@ -9,15 +9,10 @@ uses calendar versioning in the form `YYYY.M.D`, the release date without zero p
 
 ### Added
 
-- Registration of a data source of any connector in the connectors distribution, such as
-  Salesforce, by its connector name and connection options. `source register --file` takes them
-  as JSON from a file or standard input and never shows the options the connector marks as secret.
-  It replaces the `--type`, `--host`, `--port`, `--database`, `--user`,
-  and password options, and `source list` and `source show` print the connector and its non-secret
-  options in `schemaVersion` 2. `metadata list` reads namespaces, tables, and columns through the
-  connector, gives each column's data source type, null when the connector could not read it, and
-  lists what it could not read under `unreadable`, in `schemaVersion` 2. Sources registered by
-  earlier versions stay readable.
+- `source register --file` registers a data source of any connector in the connectors
+  distribution, such as Salesforce, from JSON that names the connector and its options. It
+  replaces the per-database options, and `source list`, `source show`, and `metadata list` move to
+  `schemaVersion` 2.
 
 ### Fixed
 
