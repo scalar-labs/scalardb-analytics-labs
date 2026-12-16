@@ -21,6 +21,7 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -114,18 +115,41 @@ public final class ConnectorLibrary implements AutoCloseable {
     }
   }
 
+  /** The built-in Connectors and the connection options each accepts, by Connector name. */
+  public Map<String, ConnectorDescription> connectorDescriptions() {
+    var descriptions = new LinkedHashMap<String, ConnectorDescription>();
+    for (var entry : parsedStaticInformation().path("connectors")) {
+      var options = new ArrayList<ConnectorDescription.Option>();
+      for (var option : entry.path("options")) {
+        options.add(
+            new ConnectorDescription.Option(
+                option.path("key").asText(),
+                option.path("secret").asBoolean(),
+                option.path("required").asBoolean(),
+                switch (option.path("value_type").asText()) {
+                  case "string" -> ConnectorDescription.ValueType.STRING;
+                  case "integer" -> ConnectorDescription.ValueType.INTEGER;
+                  case "boolean" -> ConnectorDescription.ValueType.BOOLEAN;
+                  default ->
+                      throw new IllegalStateException(
+                          "The static information states an unknown option value type for "
+                              + entry.path("name"));
+                }));
+      }
+      for (var name : entry.path("connectors")) {
+        descriptions.put(name.asText(), ConnectorDescription.of(name.asText(), options));
+      }
+    }
+    return Collections.unmodifiableMap(descriptions);
+  }
+
   /**
    * The JSON Schema each built-in Connector publishes for its source metadata documents, by
    * Connector name. Its descriptions state what each item of a document means. The connector API
    * requires every Connector to publish one.
    */
   public Map<String, JsonNode> sourceMetadataSchemas() {
-    final JsonNode information;
-    try {
-      information = JSON.readTree(staticInformation());
-    } catch (JsonProcessingException e) {
-      throw new IllegalStateException("The static information is not JSON", e);
-    }
+    var information = parsedStaticInformation();
     var schemas = new LinkedHashMap<String, JsonNode>();
     for (var entry : information.path("connectors")) {
       var schema = entry.path("source_metadata_schema");
@@ -138,6 +162,14 @@ public final class ConnectorLibrary implements AutoCloseable {
       }
     }
     return Collections.unmodifiableMap(schemas);
+  }
+
+  private JsonNode parsedStaticInformation() {
+    try {
+      return JSON.readTree(staticInformation());
+    } catch (JsonProcessingException e) {
+      throw new IllegalStateException("The static information is not JSON", e);
+    }
   }
 
   /**

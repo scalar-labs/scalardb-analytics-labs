@@ -91,20 +91,41 @@ A withheld read is not made and is listed among the build task's missing inputs:
 | `countStatistics` | `true` | Row count, and each column's null ratio and distinct count, over the sample |
 | `valueSamples` | `false` | Up to five distinct values of each column, over the sample |
 
-Register, inspect, and query sources:
+Register, inspect, and query sources. A source is registered by the name of the Connector that reads
+it and the connection options that Connector accepts, given in a JSON file as `--file`, or on
+standard input as `--file -`. An option the Connector marks as secret never takes its value in the
+file. It names an environment variable as `{"env": "NAME"}`, or, when the JSON is read from a file,
+reads standard input as `{"stdin": true}`, for at most one option. Other options take a JSON
+string, integer, or boolean, as the Connector declares. Registration refuses an option
+the Connector does not accept, a missing required option, and a secret written as a value, then
+opens the source once and is refused if it cannot be read.
 
 ```console
+cat > warehouse.json <<'JSON'
+{"connector": "postgresql",
+ "options": {"host": "localhost", "port": 5432, "database": "warehouse", "user": "reader",
+             "password": {"env": "WAREHOUSE_PASSWORD"}}}
+JSON
 scalardb-analytics source register \
-  --workspace ./analytics-workspace \
-  --name warehouse --type postgresql \
-  --host localhost --port 5432 --database warehouse --user reader \
-  --password-env WAREHOUSE_PASSWORD
+  --workspace ./analytics-workspace --name warehouse --file warehouse.json
 
+cat > crm.json <<'JSON'
+{"connector": "mysql",
+ "options": {"host": "localhost", "port": 3306, "user": "reader",
+             "password": {"stdin": true}, "tinyint1_as_boolean": true}}
+JSON
 printf '%s\n' "$CRM_PASSWORD" | scalardb-analytics source register \
-  --workspace ./analytics-workspace \
-  --name crm --type mysql \
-  --host localhost --port 3306 --database crm --user reader \
-  --password-stdin
+  --workspace ./analytics-workspace --name crm --file crm.json
+
+cat > sales.json <<'JSON'
+{"connector": "salesforce",
+ "options": {"login_url": "https://login.salesforce.com", "auth_flow": "refresh_token",
+             "client_id": "<consumer key>",
+             "client_secret": {"env": "SALESFORCE_CLIENT_SECRET"},
+             "refresh_token": {"env": "SALESFORCE_REFRESH_TOKEN"}}}
+JSON
+scalardb-analytics source register \
+  --workspace ./analytics-workspace --name sales --file sales.json
 
 scalardb-analytics source list --workspace ./analytics-workspace
 scalardb-analytics source show --workspace ./analytics-workspace warehouse
@@ -116,8 +137,13 @@ scalardb-analytics query \
   --sql 'SELECT * FROM warehouse.public.orders LIMIT 10'
 ```
 
-Registering a source also retrieves the table metadata of its registered tables through the
-source's connector and passes it to the Semantic Catalog; the `tableMetadata` member of the output
+The options each Connector accepts, and which of them are secret, are in the connectors
+distribution's static information. `source list` and `source show` print the Connector and the
+options that are not secret. `metadata list` reads the namespaces, tables, and columns through the
+Connector, and lists what it could not read under `unreadable`.
+
+Registering a source also retrieves the table metadata of its tables, the ones its Connector lists,
+through the source's connector and passes it to the Semantic Catalog; the `tableMetadata` member of the output
 says what the Semantic Catalog recorded for each table. `metadata retrieve` runs the retrieval again
 for a registered source.
 See [`../docs/application.md`](../docs/application.md#table-metadata-retrieval).

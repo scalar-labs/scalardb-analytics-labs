@@ -6,24 +6,28 @@ package com.scalar.db.analytics.labs.application.cli.catalog;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.scalar.db.analytics.labs.application.ApplicationFailure;
+import com.scalar.db.analytics.labs.application.ApplicationRuntime;
 import com.scalar.db.analytics.labs.application.cli.CliOutput;
 import com.scalar.db.analytics.labs.application.metadata.TableMetadataRetrieval;
+import com.scalar.db.analytics.labs.application.source.SourceConnector;
+import com.scalar.db.analytics.labs.application.source.SourceDefinition;
+import com.scalar.db.analytics.labs.connector.ConnectorException;
+import com.scalar.db.analytics.labs.connector.ConnectorLibrary;
 import com.scalar.db.analytics.labs.physical.DataSourceConnection;
 import com.scalar.db.analytics.labs.physical.DataSourceDescriptor;
-import com.scalar.db.analytics.labs.physical.Secret;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.Callable;
 import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
-import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -47,48 +51,38 @@ public final class SourceCommand implements Runnable {
   }
 
   static SourceOutput output(DataSourceDescriptor source) {
-    return new SourceOutput(
-        source.name(),
-        source.type().name().toLowerCase(Locale.ROOT),
-        source.host(),
-        source.port(),
-        source.database().orElse(null),
-        source.username());
+    return new SourceOutput(source.name(), source.connector(), source.options());
   }
 
-  record SourceOutput(
-      String name,
-      String type,
-      String host,
-      int port,
-      @Nullable String database,
-      String username) {}
+  /**
+   * A registered data source as output: its Connector and the options whose values are not secret.
+   */
+  record SourceOutput(String name, String connector, Map<String, String> options) {}
+
+  /** The version of the {@code source} and {@code sources} envelopes. */
+  static final String SCHEMA_VERSION = "2";
 }
 
-@Command(name = "register", description = "Registers a PostgreSQL or MySQL data source.")
+@Command(
+    name = "register",
+    description =
+        "Registers a data source by its connector name and connection options, as a JSON source"
+            + " file gives them.")
 final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Callable<Integer> {
   private final InputStream standardInput;
 
   @Option(names = "--name", required = true)
   private @Nullable String name;
 
-  @Option(names = "--type", required = true, description = "postgresql or mysql")
-  private @Nullable String type;
-
-  @Option(names = "--host", required = true)
-  private @Nullable String host;
-
-  @Option(names = "--port", required = true)
-  private int port;
-
-  @Option(names = "--database")
-  private @Nullable String database;
-
-  @Option(names = "--user", required = true)
-  private @Nullable String username;
-
-  @ArgGroup(exclusive = true, multiplicity = "1")
-  private @Nullable PasswordInput passwordInput;
+  @Option(
+      names = "--file",
+      required = true,
+      paramLabel = "FILE",
+      description =
+          "A JSON object {\"connector\": NAME, \"options\": {...}}; - reads standard input. Secret options"
+              + " name an environment variable as {\"env\": NAME} or read standard input as"
+              + " {\"stdin\": true}.")
+  private @Nullable String filePath;
 
   SourceRegisterCommand(InputStream standardInput, Map<String, String> environment) {
     super(environment);
@@ -98,13 +92,16 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
   @Override
   public Integer call() throws JsonProcessingException {
     try {
-      var connection = connection(readPassword());
+      var path = Objects.requireNonNull(filePath, "filePath");
+      var fromStandardInput = path.equals("-");
+      var definition = SourceDefinition.parse(readSourceFile(path, fromStandardInput));
       var sourceName = Objects.requireNonNull(name, "name");
       var registered =
           CatalogOperations.executeInWorkspace(
               workspaceDirectory(),
               environment,
               (workspace, runtime) -> {
+                var connection = checkedConnection(runtime, definition, fromStandardInput);
                 var source =
                     runtime
                         .physicalCatalog()
@@ -126,7 +123,7 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
           commandSpec().commandLine().getOut(),
           new SourceEnvelope(
               "scalardb-analytics/source",
-              "1",
+              SourceCommand.SCHEMA_VERSION,
               SourceCommand.output(registered.source()),
               TableMetadataOutput.of(registered.tableMetadata())));
       return CliOutput.SUCCESS;
@@ -137,49 +134,48 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
     }
   }
 
-  private DataSourceConnection connection(Secret password) {
-    var normalizedType = Objects.requireNonNull(type, "type").toLowerCase(Locale.ROOT);
-    var sourceHost = Objects.requireNonNull(host, "host");
-    var sourceUser = Objects.requireNonNull(username, "username");
-    return switch (normalizedType) {
-      case "postgresql" -> {
-        if (database == null || database.isBlank()) {
-          throw new ApplicationFailure(
-              "INVALID_REQUEST", "A PostgreSQL source requires --database.");
-        }
-        yield new DataSourceConnection.PostgreSql(sourceHost, port, database, sourceUser, password);
-      }
-      case "mysql" ->
-          new DataSourceConnection.MySql(
-              sourceHost, port, Optional.ofNullable(database), sourceUser, password);
-      default ->
-          throw new ApplicationFailure(
-              "INVALID_REQUEST", "The source type must be postgresql or mysql.");
-    };
+  /**
+   * Resolves the source definition against the Connector's static information, then opens the data
+   * source and lists its namespaces, so that a source that cannot be read is not registered.
+   */
+  private DataSourceConnection checkedConnection(
+      ApplicationRuntime runtime, SourceDefinition definition, boolean fileFromStandardInput) {
+    final ConnectorLibrary library;
+    try {
+      library = runtime.connectorLibrary();
+    } catch (ConnectorException | IOException e) {
+      throw new ApplicationFailure(
+          "INITIALIZATION_FAILED", "The connector API library could not be loaded.");
+    }
+    var description = library.connectorDescriptions().get(definition.connector());
+    if (description == null) {
+      throw new ApplicationFailure(
+          "INVALID_REQUEST",
+          "The connectors package has no connector named " + definition.connector() + ".");
+    }
+    var connection =
+        definition.connection(
+            description, environment, fileFromStandardInput ? null : this::readSecret);
+    try (var reader = SourceConnector.open(library, connection)) {
+      reader.namespaces();
+    }
+    return connection;
   }
 
-  private Secret readPassword() {
-    var input = Objects.requireNonNull(passwordInput, "passwordInput");
-    final String password;
-    if (input.passwordEnv != null) {
-      password = environment.get(input.passwordEnv);
-      if (password == null) {
-        throw new ApplicationFailure(
-            "MISSING_CREDENTIAL", "The data source password environment variable is not set.");
-      }
-    } else {
-      try {
-        password =
-            stripLineEnding(new String(standardInput.readAllBytes(), StandardCharsets.UTF_8));
-      } catch (IOException e) {
-        throw new ApplicationFailure("INVALID_REQUEST", "Could not read the data source password.");
-      }
+  private byte[] readSourceFile(String path, boolean fromStandardInput) {
+    try {
+      return fromStandardInput ? standardInput.readAllBytes() : Files.readAllBytes(Path.of(path));
+    } catch (IOException | InvalidPathException e) {
+      throw new ApplicationFailure("INVALID_REQUEST", "Could not read the definition.");
     }
-    if (password.isEmpty()) {
-      throw new ApplicationFailure(
-          "INVALID_REQUEST", "The data source password must not be empty.");
+  }
+
+  private String readSecret() {
+    try {
+      return stripLineEnding(new String(standardInput.readAllBytes(), StandardCharsets.UTF_8));
+    } catch (IOException e) {
+      throw new ApplicationFailure("INVALID_REQUEST", "Could not read the secret option.");
     }
-    return Secret.of(password);
   }
 
   private static String stripLineEnding(String value) {
@@ -187,14 +183,6 @@ final class SourceRegisterCommand extends WorkspaceCatalogCommand implements Cal
       return value.substring(0, value.length() - 2);
     }
     return value.endsWith("\n") ? value.substring(0, value.length() - 1) : value;
-  }
-
-  private static final class PasswordInput {
-    @Option(names = "--password-stdin", description = "Read the password from standard input.")
-    private boolean passwordStdin;
-
-    @Option(names = "--password-env", paramLabel = "NAME")
-    private @Nullable String passwordEnv;
   }
 
   private record Registered(
@@ -227,7 +215,7 @@ final class SourceListCommand extends WorkspaceCatalogCommand implements Callabl
               .toList();
       CliOutput.write(
           commandSpec().commandLine().getOut(),
-          new SourcesOutput("scalardb-analytics/sources", "1", sources));
+          new SourcesOutput("scalardb-analytics/sources", SourceCommand.SCHEMA_VERSION, sources));
       return CliOutput.SUCCESS;
     } catch (ApplicationFailure e) {
       return failure(e);
@@ -261,7 +249,10 @@ final class SourceShowCommand extends WorkspaceCatalogCommand implements Callabl
                       new ApplicationFailure("SOURCE_NOT_FOUND", "The data source was not found."));
       CliOutput.write(
           commandSpec().commandLine().getOut(),
-          new SourceOutputEnvelope("scalardb-analytics/source", "1", SourceCommand.output(source)));
+          new SourceOutputEnvelope(
+              "scalardb-analytics/source",
+              SourceCommand.SCHEMA_VERSION,
+              SourceCommand.output(source)));
       return CliOutput.SUCCESS;
     } catch (ApplicationFailure e) {
       return failure(e);

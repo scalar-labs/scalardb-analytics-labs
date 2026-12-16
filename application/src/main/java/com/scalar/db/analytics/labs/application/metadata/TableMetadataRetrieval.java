@@ -15,6 +15,7 @@ import com.scalar.db.analytics.labs.application.ApplicationFailure;
 import com.scalar.db.analytics.labs.application.ApplicationRuntime;
 import com.scalar.db.analytics.labs.application.SemanticCatalogDomains;
 import com.scalar.db.analytics.labs.application.construction.QueryEngineSqlParser;
+import com.scalar.db.analytics.labs.application.source.SourceConnector;
 import com.scalar.db.analytics.labs.application.workspace.Workspace;
 import com.scalar.db.analytics.labs.connector.ConnectorException;
 import com.scalar.db.analytics.labs.connector.ConnectorLibrary;
@@ -22,7 +23,6 @@ import com.scalar.db.analytics.labs.connector.TableMetadataJson;
 import com.scalar.db.analytics.labs.connector.TableMetadataResult;
 import com.scalar.db.analytics.labs.connector.TableRecord;
 import com.scalar.db.analytics.labs.physical.DataSourceConnection;
-import com.scalar.db.analytics.labs.physical.PhysicalCatalog;
 import com.scalar.db.analytics.labs.semantic.SemanticCatalogStore;
 import com.scalar.db.analytics.labs.semantic.TableMetadataObservation;
 import com.scalar.db.analytics.labs.semantic.TableMetadataRegistration;
@@ -33,34 +33,30 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
-import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The retrieval operation (see {@code docs/application.md}, "Table metadata retrieval"): retrieves
  * the table metadata of a data source's registered tables through its Connector and registers each
  * table in the Semantic Catalog.
  *
- * <p>Until the Physical Catalog retrieves and versions connector metadata itself, the application
- * calls the Connector directly with the registration's connection, and the table identifier and
- * version are interim: the identifier is built from the table's names, and the version is the time
- * the Connector read the table, in microseconds since the epoch.
+ * <p>The registered tables are the tables the data source's Connector lists. Until the Physical
+ * Catalog retrieves and versions connector metadata itself, the application calls the Connector
+ * directly with the registration's Connector name and options, and the table identifier and version
+ * are interim: the identifier is built from the table's names, and the version is the time the
+ * Connector read the table, in microseconds since the epoch.
  */
 public final class TableMetadataRetrieval {
   /** The principal recorded on the commits a retrieval writes. */
   public static final String AUTHOR = "scalardb-analytics";
-
-  static final Duration CONNECTION_TIMEOUT = Duration.ofSeconds(30);
-  static final Duration METADATA_TIMEOUT = Duration.ofSeconds(60);
 
   private static final ObjectMapper JSON = new ObjectMapper();
   // The digest is taken over one canonical text of the metadata, whatever order produced it.
@@ -73,11 +69,14 @@ public final class TableMetadataRetrieval {
   private TableMetadataRetrieval() {}
 
   /**
-   * What one retrieval did for a data source: one outcome per registered table, in listed order.
+   * What one retrieval did for a data source: one outcome per registered table, in listed order and
+   * then the tables the Semantic Catalog held that the source no longer lists, and the ranges whose
+   * tables the Connector could not list, which may hold tables not retrieved.
    */
-  public record Outcome(List<TableOutcome> tables) {
+  public record Outcome(List<TableOutcome> tables, List<SourceConnector.Unreadable> unreadable) {
     public Outcome {
       tables = List.copyOf(tables);
+      unreadable = List.copyOf(unreadable);
     }
   }
 
@@ -111,33 +110,19 @@ public final class TableMetadataRetrieval {
    */
   public static Outcome retrieve(
       Workspace workspace, ApplicationRuntime runtime, String sourceName) {
-    var catalog = runtime.physicalCatalog();
     var connection =
-        catalog
+        runtime
+            .physicalCatalog()
             .resolveConnection(workspace.catalogName(), sourceName)
             .orElseThrow(
                 () -> new ApplicationFailure("SOURCE_NOT_FOUND", "The data source was not found."));
-    var connector =
-        switch (connection) {
-          case DataSourceConnection.PostgreSql postgreSql -> "postgresql";
-          case DataSourceConnection.MySql mySql -> "mysql";
-        };
-    var options = connectorOptions(connection);
     var domain = workspace.semanticCatalogDomain();
     try (var semanticCatalog =
         SemanticCatalogStore.open(
             workspace.semanticCatalogSettings(),
             QueryEngineSqlParser.INSTANCE,
             ignored -> workspace.semanticCatalogLanguages())) {
-      return retrieve(
-          catalog,
-          workspace.catalogName(),
-          sourceName,
-          library(runtime),
-          semanticCatalog,
-          domain,
-          connector,
-          options);
+      return retrieve(sourceName, library(runtime), connection, semanticCatalog, domain);
     } catch (RecordingLanguageChangedException e) {
       throw new ApplicationFailure(
           "RECORDING_LANGUAGE_CHANGED", Objects.requireNonNull(e.getMessage()));
@@ -156,32 +141,26 @@ public final class TableMetadataRetrieval {
   }
 
   private static Outcome retrieve(
-      PhysicalCatalog catalog,
-      String catalogName,
       String sourceName,
       ConnectorLibrary library,
+      DataSourceConnection connection,
       SemanticCatalogStore semanticCatalog,
-      String domain,
-      String connector,
-      Map<String, String> options) {
-    var tables =
-        catalog.listTables(catalogName, sourceName).stream()
-            .map(
-                table -> {
-                  var path = new ArrayList<>(table.namespaceNames());
-                  path.add(table.name());
-                  return List.copyOf(path);
-                })
-            .toList();
+      String domain) {
+    // The tables the Semantic Catalog already holds are requested too, so that a table dropped at
+    // the source is observed as not existing instead of staying as it was last read.
+    var held = semanticCatalog.physicalSchemaTables(domain, sourceName);
     final TableMetadataResult result;
-    try (var dataSource = library.openDataSource(connector, options, CONNECTION_TIMEOUT)) {
-      result = dataSource.tableMetadata(tables, METADATA_TIMEOUT);
+    final List<SourceConnector.Unreadable> unreadable;
+    try (var source = SourceConnector.open(library, connection)) {
+      var listed = source.tables();
+      unreadable = listed.unreadable();
+      var targets = new LinkedHashSet<List<String>>(listed.entries());
+      targets.addAll(held);
+      result = source.tableMetadata(List.copyOf(targets));
+    } catch (ApplicationFailure e) {
+      throw retrievalFailed(e.getMessage());
     } catch (ConnectorException e) {
-      throw new ApplicationFailure(
-          "TABLE_METADATA_RETRIEVAL_FAILED",
-          "The table metadata of the data source could not be retrieved through its connector ("
-              + e.kind().name().toLowerCase(Locale.ROOT)
-              + ").");
+      throw retrievalFailed(SourceConnector.failure(e).getMessage());
     }
     var retrieval = (JsonNode) TableMetadataJson.of(result.retrieval());
     var schemas = new HashMap<String, TableMetadataObservation.SourceMetadataSchema>();
@@ -248,7 +227,7 @@ public final class TableMetadataRetrieval {
         throw registrationFailed();
       }
     }
-    return new Outcome(outcomes);
+    return new Outcome(outcomes, unreadable);
   }
 
   /**
@@ -271,30 +250,12 @@ public final class TableMetadataRetrieval {
     return "\"" + name.replace("\"", "\"\"") + "\"";
   }
 
-  /**
-   * The Connector's connection options, as the connector path's attachment gives them, so that the
-   * retrieved table metadata matches the types queries read.
-   */
-  private static Map<String, String> connectorOptions(DataSourceConnection connection) {
-    var options = new LinkedHashMap<String, String>();
-    switch (connection) {
-      case DataSourceConnection.PostgreSql postgreSql -> {
-        options.put("host", postgreSql.host());
-        options.put("port", Integer.toString(postgreSql.port()));
-        options.put("database", postgreSql.database());
-        options.put("user", postgreSql.username());
-        options.put("password", postgreSql.password().reveal());
-      }
-      // The MySQL Connector takes no database: the registered tables name theirs.
-      case DataSourceConnection.MySql mySql -> {
-        options.put("host", mySql.host());
-        options.put("port", Integer.toString(mySql.port()));
-        options.put("user", mySql.username());
-        options.put("password", mySql.password().reveal());
-        options.put("tinyint1_as_boolean", "true");
-      }
-    }
-    return options;
+  private static ApplicationFailure retrievalFailed(@Nullable String reason) {
+    return new ApplicationFailure(
+        "TABLE_METADATA_RETRIEVAL_FAILED",
+        "The table metadata of the data source could not be retrieved: "
+            + Character.toLowerCase(Objects.requireNonNull(reason).charAt(0))
+            + reason.substring(1));
   }
 
   private static ApplicationFailure registrationFailed() {

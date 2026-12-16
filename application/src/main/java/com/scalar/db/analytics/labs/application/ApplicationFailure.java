@@ -30,7 +30,6 @@ public final class ApplicationFailure extends RuntimeException {
           case PhysicalCatalogError.InitializationFailed ignored -> "INITIALIZATION_FAILED";
           case PhysicalCatalogError.InvalidRequest ignored -> "INVALID_REQUEST";
           case PhysicalCatalogError.AlreadyExists ignored -> "ALREADY_EXISTS";
-          case PhysicalCatalogError.DataSourceUnreachable ignored -> "DATA_SOURCE_UNREACHABLE";
           case PhysicalCatalogError.Unavailable ignored -> "UNAVAILABLE";
           case PhysicalCatalogError.OperationFailed ignored -> "OPERATION_FAILED";
           case PhysicalCatalogError.ShutdownFailed ignored -> "SHUTDOWN_FAILED";

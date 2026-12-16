@@ -264,8 +264,9 @@ connector returns for one table.
 [`design/shared-table-metadata-retrieval.md`](design/shared-table-metadata-retrieval.md) records
 why. The **retrieval operation** runs as follows:
 
-1. The application decides the target tables, which are limited to tables registered in the Physical
-   Catalog. On data-source registration, they are the tables chosen in that registration.
+1. The application decides the target tables, which are limited to the tables of data sources
+   registered in the Physical Catalog. Until a registration chooses its tables, a data source's
+   tables are every table its Connector lists.
 2. **[Planned]** The Physical Catalog opens the source with the registration's connection settings
    and credentials and requests table metadata from the connector.
 3. **[Planned]** The Physical Catalog creates and stores versions and returns a change notification
@@ -277,13 +278,17 @@ why. The **retrieval operation** runs as follows:
    the table metadata in a derived record. Tables whose version did not change are
    passed too; the Semantic Catalog records nothing for a version no newer than one it already has.
 
-Until the Physical Catalog requests table metadata from the connector itself (it still resolves
-source schemas through the upstream `schema-resolver` at registration), the application runs steps
-2 and 3 in an interim form:
+Until the Physical Catalog requests table metadata from the connector itself, the application runs
+steps 2 and 3 in an interim form:
 
-- The application resolves the registration's connection from the Physical Catalog, opens the
-  source through the connector with it, and requests the metadata of every table the Physical
-  Catalog lists for the source. The Physical Catalog stores nothing from this retrieval.
+- The application resolves the registration's Connector name and options from the Physical Catalog
+  and opens the source through the Connector with them. It requests the metadata of every table the
+  Connector lists, together with the tables of the source that the Semantic Catalog already holds,
+  so that a table dropped at the source is observed as not existing. It requests them in batches of
+  50 tables, each with its own timeout, so a source with many tables, such as a Salesforce org, is
+  not read within one request's limit. A range of tables the Connector could not list is reported
+  under `unreadable` in the retrieval's output, because its tables were not retrieved. The Physical
+  Catalog stores nothing from this retrieval.
 - The table identifier is built from names: the data source name, the namespace names, and the
   table name joined with dots, each name double-quoted, with inner double quotes doubled, when it is
   empty or contains a dot or a double quote. It identifies a table by name, as a resource
@@ -299,12 +304,16 @@ source schemas through the upstream `schema-resolver` at registration), the appl
 - The Semantic Catalog domain is the workspace's catalog name, lowercased, with every run of other
   characters than letters and digits replaced by one hyphen. The first retrieval creates the domain
   when `workspace init` has not.
-- PostgreSQL and MySQL sources are retrieved through their connectors, with the connection options
-  the connector path attaches them with, so the table metadata has the types queries read. A MySQL
-  source reads `tinyint(1)` as `Boolean`. Every source type has a connector.
+- Every source is retrieved through its Connector with the registration's options, the same ones the
+  connector path attaches it with, so the table metadata has the types queries read.
 
-`source register` runs the retrieval operation after the Physical Catalog registration succeeds and
-reports what the Semantic Catalog recorded for each table. If the retrieval fails, the data source
+`source register` takes the Connector name and connection options as a JSON file. It checks
+the options against the Connector's static information: an unknown option, a missing required
+option, a value of the wrong type, and a secret option written as a value are refused, and a secret
+option is read only from the environment variable or standard input the file names. It then
+opens the source once, so a source that cannot be read is not registered. It runs the retrieval
+operation after the Physical Catalog registration succeeds and reports what the Semantic Catalog
+recorded for each table. If the retrieval fails, the data source
 stays registered and the failure says to run `metadata retrieve` for it.
 
 Credentials stay in the Physical Catalog's registration and never reach the Semantic Catalog. If
@@ -329,7 +338,8 @@ by machine judgement, together with the confirmed correspondences and Measures t
 premise. It finds only mismatches in the columns a query reads, so added columns and changed
 constraints arrive through cases 2 and 3. The application never reruns failed queries: if Analytics
 types changed, the same SQL can mean something else, and the user or Query Agent recomposes it.
-Re-retrieval never registers new tables.
+Because a data source's tables are, for now, every table its Connector lists, case 2 also retrieves
+tables created at the source since the last retrieval.
 
 ## Startup, configuration, and isolation
 
@@ -340,8 +350,9 @@ a Query Engine with a connector-path source needs it, and shuts it down after th
 closed. The engine's connectors extension uses that initialization instead of making its own.
 **[Planned]** It hands the same library to the Physical Catalog.
 
-The application unifies configuration but does not interpret source-specific provider payloads;
-connectors or the Physical Catalog codec validate and interpret them. Credentials never appear in
+The application unifies configuration but does not interpret source-specific connection options;
+it checks only their keys and value types against the Connector's static information, and the
+Connector validates and interprets them. Credentials never appear in
 listings, query results, plans, ordinary logs, or errors, and no API returns a registered
 credential.
 

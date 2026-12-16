@@ -79,7 +79,7 @@ application --resolveConnection--> Physical Catalog
      |
      +-- one attachment per data source --> SourceAttachment --> DuckDbQueryEngine
                                                |
-                                               +-- connector path --secret + ATTACH--> connectors extension --> Connector --> PostgreSQL, MySQL
+                                               +-- connector path --secret + ATTACH--> connectors extension --> Connector --> PostgreSQL, MySQL, Salesforce, ...
 ```
 
 Every source type reads through the connector path, and a new source type is added as a Connector
@@ -112,20 +112,23 @@ before it starts an engine with such a source and shuts it down after the engine
 started without that owner, as in this module's tests, has the extension initialize the library,
 which then stays initialized until the process exits.
 
-- `ConnectorPath` binds the source's connection settings as DuckDB variables, creates a temporary
-  `scalardb_analytics_connectors` secret from them with the Connector as its provider, resets
-  the variables, and attaches the source with `ATTACH '' AS <name> (TYPE
-  scalardb_analytics_connectors, SECRET ..., READ_ONLY)`. No connection value appears in SQL
-  text, and `duckdb_secrets()` shows the password redacted.
-- A MySQL source is attached with `tinyint1_as_boolean` set, so `tinyint(1)`, which MySQL's `BOOL`
-  and `BOOLEAN` declare, reads as `BOOLEAN`. A `tinyint(1)` value
-  other than 0 and 1 then fails the read as a data error rather than being read as some value.
-  The MySQL Connector takes no database: it reads the whole server, every database a schema, and
-  qualifies each table with its database.
+- `ConnectorPath` passes a registration's Connector name and options through without per-source
+  code. It binds every option value as a DuckDB variable of the type the Connector's static
+  information declares for the option (integer, boolean, or string), creates a temporary
+  `scalardb_analytics_connectors` secret from them with the Connector as its provider and each
+  option key as a parameter, resets the variables, and attaches the source with `ATTACH '' AS
+  <name> (TYPE scalardb_analytics_connectors, SECRET ..., READ_ONLY)`. Only the Connector name,
+  as a string literal, and the option keys, which must be plain identifiers, appear in SQL text; no
+  option value does, and `duckdb_secrets()` shows the secret options redacted.
+- A MySQL source registered by a released version is attached with `tinyint1_as_boolean` set, so
+  `tinyint(1)`, which MySQL's `BOOL` and `BOOLEAN` declare, reads as `BOOLEAN`; a new registration
+  sets the option in its JSON file. A `tinyint(1)` value other than 0 and 1 then fails the read as a
+  data error rather than being read as some value. The MySQL Connector takes no database: it reads
+  the whole server, every database a schema, and qualifies each table with its database.
 - The attached catalog reads namespaces, tables, and table metadata from the Connector itself, so
-  it shows everything the source account can see. A MySQL source registered with a database
-  therefore shows every database the account can see, not only that one. **[Planned]** It is to
-  read the table metadata the Physical Catalog registered instead.
+  it shows everything the source account can see. A MySQL source registered by a released version
+  with a database therefore shows every database the account can see, not only that one.
+  **[Planned]** It is to read the table metadata the Physical Catalog registered instead.
 - Each scan offers its filters and projection to the Connector's pushdown planning and reads the
   remote execution's Arrow stream. Limits, sorts, aggregations, and joins are not offered to
   Connectors yet, so DuckDB applies them. A Connector runs remotely only the comparisons its source

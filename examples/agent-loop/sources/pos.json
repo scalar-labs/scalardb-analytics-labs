@@ -1,0 +1,10 @@
+{
+  "connector": "mysql",
+  "options": {
+    "host": "127.0.0.1",
+    "port": 13307,
+    "user": "reader",
+    "password": {"stdin": true},
+    "tinyint1_as_boolean": true
+  }
+}

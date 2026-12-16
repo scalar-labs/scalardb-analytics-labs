@@ -8,21 +8,12 @@ import com.google.protobuf.Any;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.scalar.db.analytics.api.error.AnalyticsErrorCode;
 import com.scalar.db.analytics.api.error.AnalyticsException;
-import com.scalar.db.analytics.api.model.datasource.DataSourceProvider;
-import com.scalar.db.analytics.api.model.datasource.provider.rdbms.MySql;
-import com.scalar.db.analytics.api.model.datasource.provider.rdbms.PostgreSql;
 import com.scalar.db.analytics.grpc.generated.catalog.v1.CatalogServiceGrpc;
 import com.scalar.db.analytics.grpc.generated.catalog.v1.CreateCatalogRequest;
-import com.scalar.db.analytics.grpc.generated.datasource.v1.DataSource;
+import com.scalar.db.analytics.grpc.generated.catalog.v1.FindCatalogRequest;
 import com.scalar.db.analytics.grpc.generated.datasource.v1.DataSourceServiceGrpc;
-import com.scalar.db.analytics.grpc.generated.datasource.v1.FindDataSourceRequest;
-import com.scalar.db.analytics.grpc.generated.datasource.v1.ListDataSourcesRequest;
-import com.scalar.db.analytics.grpc.generated.datasource.v1.RegisterRequest;
 import com.scalar.db.analytics.grpc.generated.error.v1.AnalyticsError;
-import com.scalar.db.analytics.grpc.generated.namespace.v1.ListNamespacesRequest;
 import com.scalar.db.analytics.grpc.generated.namespace.v1.NamespaceServiceGrpc;
-import com.scalar.db.analytics.grpc.generated.table.v1.DescribeTableRequest;
-import com.scalar.db.analytics.grpc.generated.table.v1.ListTablesRequest;
 import com.scalar.db.analytics.grpc.generated.table.v1.TableServiceGrpc;
 import com.scalar.db.analytics.server.grpc.CatalogServiceImpl;
 import com.scalar.db.analytics.server.grpc.DataSourceServiceImpl;
@@ -47,7 +38,9 @@ import io.grpc.stub.ClientCalls;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +53,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.Banner;
 import org.springframework.boot.WebApplicationType;
@@ -78,6 +72,12 @@ import org.springframework.core.env.StandardEnvironment;
  * admits only read-only methods. Every response and failure leaving the catalog has its credentials
  * removed. Only {@link #resolveConnection(String, String)} returns credentials, and only to
  * application code.
+ *
+ * <p>A data source is registered by its Connector name and connection options. Until the catalog is
+ * rebuilt on the upstream catalog components, these registrations are kept in a labs table of the
+ * same store, because the upstream catalog records only the source types it has codecs for. The
+ * PostgreSQL and MySQL sources that released versions registered in the upstream catalog are read
+ * as registrations of their Connectors.
  *
  * <p>An instance is safe for concurrent use. Catalog work runs on the catalog's own threads. A
  * serialized call returns {@code DEADLINE_EXCEEDED} to its caller once the configured timeout
@@ -112,10 +112,8 @@ public final class PhysicalCatalog implements AutoCloseable {
   private final ManagedChannel channel;
   private final Duration serializedCallTimeout;
   private final CatalogServiceGrpc.CatalogServiceBlockingStub catalogs;
-  private final DataSourceServiceGrpc.DataSourceServiceBlockingStub dataSources;
-  private final NamespaceServiceGrpc.NamespaceServiceBlockingStub namespaces;
-  private final TableServiceGrpc.TableServiceBlockingStub tables;
   private final DataSourceUseCase dataSourceUseCase;
+  private final ConnectorRegistrations registrations;
   private final Map<String, MethodDescriptor<byte[], byte[]>> serializedMethods =
       new ConcurrentHashMap<>();
   private final AtomicBoolean closed = new AtomicBoolean();
@@ -125,21 +123,21 @@ public final class PhysicalCatalog implements AutoCloseable {
       ExecutorService serverExecutor,
       Server server,
       ManagedChannel channel,
-      Duration serializedCallTimeout) {
+      Duration serializedCallTimeout,
+      ConnectorRegistrations registrations) {
     this.context = context;
     this.serverExecutor = serverExecutor;
     this.server = server;
     this.channel = channel;
     this.serializedCallTimeout = serializedCallTimeout;
     catalogs = CatalogServiceGrpc.newBlockingStub(channel);
-    dataSources = DataSourceServiceGrpc.newBlockingStub(channel);
-    namespaces = NamespaceServiceGrpc.newBlockingStub(channel);
-    tables = TableServiceGrpc.newBlockingStub(channel);
     dataSourceUseCase = context.getBean(DataSourceUseCase.class);
+    this.registrations = registrations;
   }
 
   /**
-   * Opens the configured store, applies the upstream schema migration, and starts the catalog.
+   * Opens the configured store, applies the upstream schema migration, creates the labs
+   * registration table if it is missing, and starts the catalog.
    *
    * @throws PhysicalCatalogException if the store cannot be opened or initialized
    */
@@ -171,11 +169,17 @@ public final class PhysicalCatalog implements AutoCloseable {
                 new ExceptionHandlingInterceptor(),
                 new CredentialRedactingInterceptor()));
       }
+      var registrations = ConnectorRegistrations.open(context.getBean(DataSource.class));
       server = serverBuilder.build().start();
       var channel = InProcessChannelBuilder.forName(serverName).directExecutor().build();
       return new PhysicalCatalog(
-          context, serverExecutor, server, channel, settings.serializedCallTimeout());
-    } catch (IOException | RuntimeException e) {
+          context,
+          serverExecutor,
+          server,
+          channel,
+          settings.serializedCallTimeout(),
+          registrations);
+    } catch (IOException | SQLException | RuntimeException e) {
       if (server != null) {
         server.shutdownNow();
       }
@@ -203,144 +207,97 @@ public final class PhysicalCatalog implements AutoCloseable {
   }
 
   /**
-   * Registers a source database as a logical data source.
+   * Registers a data source by its Connector name and connection options.
    *
-   * <p>The catalog connects to the source to resolve its schema before recording it, so
-   * registration fails if the source cannot be reached with the given settings.
+   * <p>The catalog records the options as given, without interpreting them or connecting to the
+   * source: the application checks them against the Connector before it registers them.
+   *
+   * @throws PhysicalCatalogException with {@link PhysicalCatalogError.InvalidRequest} if the
+   *     catalog does not exist, or {@link PhysicalCatalogError.AlreadyExists} if it already has a
+   *     data source of that name
    */
   public DataSourceDescriptor registerDataSource(
       String catalogName, String dataSourceName, DataSourceConnection connection) {
     requireName(catalogName, "catalogName");
     requireName(dataSourceName, "dataSourceName");
-    var request =
-        RegisterRequest.newBuilder()
-            .setCatalogName(catalogName)
-            .setDataSourceName(dataSourceName)
-            .setProviderPayloadJson(ProviderPayloads.toPayload(connection))
-            .build();
-    var response = call(() -> dataSources.register(request));
-    return toDescriptor(catalogName, response.getDataSource());
+    var catalog =
+        call(
+            () ->
+                catalogs.findCatalog(
+                    FindCatalogRequest.newBuilder().setCatalogName(catalogName).build()));
+    if (!catalog.hasCatalog()) {
+      throw new PhysicalCatalogException(
+          new PhysicalCatalogError.InvalidRequest("The catalog does not exist."));
+    }
+    if (findUpstreamDataSource(catalogName, dataSourceName).isPresent()
+        || !store(() -> registrations.insert(catalogName, dataSourceName, connection))) {
+      throw new PhysicalCatalogException(
+          new PhysicalCatalogError.AlreadyExists("The catalog or data source already exists."));
+    }
+    return descriptor(catalogName, dataSourceName, connection);
   }
 
   /** Resolves a registered logical data source by name. */
   public Optional<DataSourceDescriptor> findDataSource(String catalogName, String dataSourceName) {
-    requireName(catalogName, "catalogName");
-    requireName(dataSourceName, "dataSourceName");
-    var response =
-        call(
-            () ->
-                dataSources.findDataSource(
-                    FindDataSourceRequest.newBuilder()
-                        .setCatalogName(catalogName)
-                        .setDataSourceName(dataSourceName)
-                        .build()));
-    return response.hasDataSource()
-        ? Optional.of(toDescriptor(catalogName, response.getDataSource()))
-        : Optional.empty();
+    return resolveConnection(catalogName, dataSourceName)
+        .map(connection -> descriptor(catalogName, dataSourceName, connection));
   }
 
-  /** Lists the logical data sources registered in a catalog. */
+  /** Lists the logical data sources registered in a catalog, by name. */
   public List<DataSourceDescriptor> listDataSources(String catalogName) {
     requireName(catalogName, "catalogName");
-    var response =
-        call(
+    var descriptors = new ArrayList<DataSourceDescriptor>();
+    for (var source :
+        upstreamUseCase(
             () ->
-                dataSources.listDataSources(
-                    ListDataSourcesRequest.newBuilder().setCatalogName(catalogName).build()));
-    return response.getDataSourcesList().stream()
-        .map(dataSource -> toDescriptor(catalogName, dataSource))
-        .toList();
-  }
-
-  /** Lists the namespaces recorded for one logical data source. */
-  public List<PhysicalNamespace> listNamespaces(String catalogName, String dataSourceName) {
-    requireName(catalogName, "catalogName");
-    requireName(dataSourceName, "dataSourceName");
-    var response =
-        call(
-            () ->
-                namespaces.listNamespaces(
-                    ListNamespacesRequest.newBuilder().setCatalogName(catalogName).build()));
-    return response.getNamespacesList().stream()
-        .filter(namespace -> namespace.getDataSource().getName().equals(dataSourceName))
-        .map(
-            namespace ->
-                new PhysicalNamespace(dataSourceName, namespace.getNamespace().getNamesList()))
-        .sorted(Comparator.comparing(namespace -> String.join("\u0000", namespace.names())))
-        .toList();
-  }
-
-  /** Lists the tables and columns recorded for one logical data source. */
-  public List<PhysicalTable> listTables(String catalogName, String dataSourceName) {
-    requireName(catalogName, "catalogName");
-    requireName(dataSourceName, "dataSourceName");
-    var response =
-        call(
-            () ->
-                tables.listTables(
-                    ListTablesRequest.newBuilder().setCatalogName(catalogName).build()));
-    return response.getTablesList().stream()
-        .filter(table -> table.getDataSource().getName().equals(dataSourceName))
-        .map(
-            table -> {
-              var namespaceNames = table.getNamespace().getNamesList();
-              var tableName = table.getTable().getInfo().getName();
-              var detail =
-                  call(
-                      () ->
-                          tables.describeTable(
-                              DescribeTableRequest.newBuilder()
-                                  .setCatalogName(catalogName)
-                                  .setDataSourceName(dataSourceName)
-                                  .addAllNamespaceNames(namespaceNames)
-                                  .setTableName(tableName)
-                                  .build()));
-              if (!detail.hasTable()) {
-                throw new PhysicalCatalogException(
-                    new PhysicalCatalogError.OperationFailed(
-                        "A table was removed while its metadata was read."));
-              }
-              var columns =
-                  detail.getTable().getTableDetail().getColumnsList().stream()
-                      .map(
-                          column ->
-                              new PhysicalTable.Column(
-                                  column.getName(),
-                                  column.getType(),
-                                  column.getOrdinalPosition(),
-                                  column.getNullable()))
-                      .sorted(Comparator.comparingInt(PhysicalTable.Column::ordinalPosition))
-                      .toList();
-              return new PhysicalTable(dataSourceName, namespaceNames, tableName, columns);
-            })
-        .sorted(
-            Comparator.comparing(
-                    (PhysicalTable table) -> String.join("\u0000", table.namespaceNames()))
-                .thenComparing(PhysicalTable::name))
-        .toList();
+                dataSourceUseCase.listDataSources(
+                    EmbeddedIdentityInterceptor.APPLICATION_USER_ID, catalogName))) {
+      descriptors.add(
+          descriptor(catalogName, source.getName(), LegacyRegistrations.connection(source)));
+    }
+    for (var registration : store(() -> registrations.list(catalogName))) {
+      descriptors.add(descriptor(catalogName, registration.name(), registration.connection()));
+    }
+    descriptors.sort(Comparator.comparing(DataSourceDescriptor::name));
+    return List.copyOf(descriptors);
   }
 
   /**
-   * Resolves the connection settings of a registered data source, including its credentials.
+   * Resolves the Connector and connection options of a registered data source, including its secret
+   * options.
    *
    * <p>This operation is for application code that must connect to the source itself. It reads the
-   * catalog through the upstream use case rather than the in-process gRPC server, so it is
-   * unreachable through {@link #callSerialized(String, byte[])}. Callers must not pass the returned
-   * secret into SQL text.
+   * catalog store directly rather than through the in-process gRPC server, so it is unreachable
+   * through {@link #callSerialized(String, byte[])}. Callers must not pass a secret value into SQL
+   * text.
    */
   public Optional<DataSourceConnection> resolveConnection(
       String catalogName, String dataSourceName) {
     requireName(catalogName, "catalogName");
     requireName(dataSourceName, "dataSourceName");
-    if (closed.get()) {
-      throw new PhysicalCatalogException(
-          new PhysicalCatalogError.Unavailable("The Physical Catalog is unavailable."));
+    var registration = store(() -> registrations.find(catalogName, dataSourceName));
+    if (registration.isPresent()) {
+      return registration;
     }
-    Optional<com.scalar.db.analytics.api.model.DataSource> dataSource;
+    return findUpstreamDataSource(catalogName, dataSourceName).map(LegacyRegistrations::connection);
+  }
+
+  /**
+   * A data source registered in the upstream catalog by a released version, which registered
+   * PostgreSQL and MySQL sources there.
+   */
+  private Optional<com.scalar.db.analytics.api.model.DataSource> findUpstreamDataSource(
+      String catalogName, String dataSourceName) {
+    return upstreamUseCase(
+        () ->
+            dataSourceUseCase.findDataSource(
+                EmbeddedIdentityInterceptor.APPLICATION_USER_ID, catalogName, dataSourceName));
+  }
+
+  private <T> T upstreamUseCase(java.util.function.Supplier<T> operation) {
+    requireOpen();
     try {
-      dataSource =
-          dataSourceUseCase.findDataSource(
-              EmbeddedIdentityInterceptor.APPLICATION_USER_ID, catalogName, dataSourceName);
+      return operation.get();
     } catch (AnalyticsException e) {
       throw new PhysicalCatalogException(toError(e.getErrorCode()));
     } catch (RuntimeException e) {
@@ -348,7 +305,38 @@ public final class PhysicalCatalog implements AutoCloseable {
           new PhysicalCatalogError.OperationFailed(
               "The Physical Catalog operation could not be completed."));
     }
-    return dataSource.map(source -> toConnection(source.getProvider()));
+  }
+
+  private <T> T store(StoreOperation<T> operation) {
+    requireOpen();
+    try {
+      return operation.run();
+    } catch (SQLException e) {
+      throw new PhysicalCatalogException(
+          new PhysicalCatalogError.Unavailable("The Physical Catalog store is unavailable."));
+    } catch (RuntimeException e) {
+      throw new PhysicalCatalogException(
+          new PhysicalCatalogError.OperationFailed(
+              "The Physical Catalog operation could not be completed."));
+    }
+  }
+
+  @FunctionalInterface
+  private interface StoreOperation<T> {
+    T run() throws SQLException;
+  }
+
+  private void requireOpen() {
+    if (closed.get()) {
+      throw new PhysicalCatalogException(
+          new PhysicalCatalogError.Unavailable("The Physical Catalog is unavailable."));
+    }
+  }
+
+  private static DataSourceDescriptor descriptor(
+      String catalogName, String dataSourceName, DataSourceConnection connection) {
+    return new DataSourceDescriptor(
+        catalogName, dataSourceName, connection.connector(), connection.plainOptions());
   }
 
   /**
@@ -422,7 +410,7 @@ public final class PhysicalCatalog implements AutoCloseable {
         context.getBean(HealthService.class));
   }
 
-  private static StandardEnvironment environment(PhysicalCatalogSettings settings) {
+  static StandardEnvironment environment(PhysicalCatalogSettings settings) {
     Map<String, Object> properties = new HashMap<>();
     // Ignore application.properties files from the classpath and the working directory: the
     // embedded catalog is configured only by the application.
@@ -468,9 +456,6 @@ public final class PhysicalCatalog implements AutoCloseable {
     return switch (errorCode) {
       case CATALOG_ALREADY_EXISTS, DATA_SOURCE_ALREADY_EXISTS ->
           new PhysicalCatalogError.AlreadyExists("The catalog or data source already exists.");
-      case DATA_SOURCE_UNREACHABLE, DATA_SOURCE_AUTHENTICATION_FAILED ->
-          new PhysicalCatalogError.DataSourceUnreachable(
-              "The data source could not be reached with the given connection settings.");
       default -> {
         if (errorCode.isRetryable()) {
           yield new PhysicalCatalogError.Unavailable("The Physical Catalog store is unavailable.");
@@ -505,40 +490,6 @@ public final class PhysicalCatalog implements AutoCloseable {
       }
     }
     return null;
-  }
-
-  private static DataSourceDescriptor toDescriptor(String catalogName, DataSource dataSource) {
-    // Responses reach this point through the redacting interceptor and carry no credentials.
-    return ProviderPayloads.toDescriptor(
-            catalogName, dataSource.getName(), dataSource.getProviderPayloadJson())
-        .orElseThrow(
-            () ->
-                new PhysicalCatalogException(
-                    new PhysicalCatalogError.OperationFailed(
-                        "The Physical Catalog returned an unsupported data source.")));
-  }
-
-  private static DataSourceConnection toConnection(DataSourceProvider provider) {
-    return switch (provider) {
-      case PostgreSql postgreSql ->
-          new DataSourceConnection.PostgreSql(
-              postgreSql.getHost(),
-              postgreSql.getPort(),
-              postgreSql.getDatabase(),
-              postgreSql.getUsername(),
-              Secret.of(postgreSql.getPassword()));
-      case MySql mySql ->
-          new DataSourceConnection.MySql(
-              mySql.getHost(),
-              mySql.getPort(),
-              Optional.ofNullable(mySql.getDatabase()),
-              mySql.getUsername(),
-              Secret.of(mySql.getPassword()));
-      default ->
-          throw new PhysicalCatalogException(
-              new PhysicalCatalogError.OperationFailed(
-                  "The Physical Catalog returned an unsupported data source."));
-    };
   }
 
   private static void requireName(String value, String name) {

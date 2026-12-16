@@ -4,6 +4,7 @@
  */
 package com.scalar.db.analytics.labs.application;
 
+import com.scalar.db.analytics.labs.connector.ConnectorDescription;
 import com.scalar.db.analytics.labs.connector.ConnectorException;
 import com.scalar.db.analytics.labs.connector.ConnectorLibrary;
 import com.scalar.db.analytics.labs.duckdb.DuckDbQueryEngine;
@@ -19,7 +20,7 @@ import com.scalar.db.analytics.labs.query.QueryEngineException;
 import com.scalar.db.analytics.labs.query.QueryError;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -85,16 +86,34 @@ public final class ApplicationRuntime implements AutoCloseable {
     if (queryEngine != null) {
       throw new IllegalStateException("A Query Engine is already running");
     }
-    var attachments = sourceAttachments(catalogName);
-    if (!attachments.isEmpty()) {
+    var dataSources = physicalCatalog.listDataSources(catalogName);
+    var attachments = new ArrayList<SourceAttachment>();
+    if (!dataSources.isEmpty()) {
       // The extension uses the library initialized in the process when it loads, so the runtime
       // initializes it first and keeps the settings and the shutdown.
+      final ConnectorLibrary library;
       try {
-        connectorLibrary();
+        library = connectorLibrary();
       } catch (ConnectorException | IOException e) {
         throw new QueryEngineException(
             UUID.randomUUID().toString(),
             new QueryError.InitializationFailed("The connector API library could not be loaded."));
+      }
+      var descriptions = library.connectorDescriptions();
+      for (var dataSource : dataSources) {
+        var connection =
+            physicalCatalog
+                .resolveConnection(catalogName, dataSource.name())
+                .orElseThrow(
+                    () ->
+                        new PhysicalCatalogException(
+                            new PhysicalCatalogError.OperationFailed(
+                                "A data source was removed while the Query Engine started.")));
+        // A Connector the package does not carry fails to attach in the extension, which names it.
+        var description =
+            descriptions.getOrDefault(
+                connection.connector(), new ConnectorDescription(connection.connector(), Map.of()));
+        attachments.add(ConnectorPath.attachment(dataSource.name(), connection, description));
       }
     }
     var engine = new DuckDbQueryEngine(nativeCatalogProvider(physicalCatalog), attachments);
@@ -150,22 +169,6 @@ public final class ApplicationRuntime implements AutoCloseable {
     }
     first.addSuppressed(next);
     return first;
-  }
-
-  private List<SourceAttachment> sourceAttachments(String catalogName) {
-    var attachments = new ArrayList<SourceAttachment>();
-    for (var dataSource : physicalCatalog.listDataSources(catalogName)) {
-      var connection =
-          physicalCatalog
-              .resolveConnection(catalogName, dataSource.name())
-              .orElseThrow(
-                  () ->
-                      new PhysicalCatalogException(
-                          new PhysicalCatalogError.OperationFailed(
-                              "A data source was removed while the Query Engine started.")));
-      attachments.add(ConnectorPath.attachment(dataSource.name(), connection));
-    }
-    return attachments;
   }
 
   private static NativeCatalogProvider nativeCatalogProvider(PhysicalCatalog physicalCatalog) {

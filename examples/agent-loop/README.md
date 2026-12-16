@@ -107,20 +107,17 @@ Set them before the first registration below, which creates the domain. See
 
 ```console
 export SHOP_PASSWORD=shop-reader-password
-scalardb-analytics source register --workspace ./workspace \
-  --name shop --type postgresql \
-  --host 127.0.0.1 --port 25433 --database shop \
-  --user reader --password-env SHOP_PASSWORD
+scalardb-analytics source register --workspace ./workspace --name shop --file sources/shop.json
 
 printf '%s\n' pos-reader-password | scalardb-analytics source register --workspace ./workspace \
-  --name pos --type mysql \
-  --host 127.0.0.1 --port 13307 --database pos \
-  --user reader --password-stdin
+  --name pos --file sources/pos.json
 
 scalardb-analytics semantic document register --workspace ./workspace docs/glossary.md
 ```
 
-Registering a source passes the metadata of its four tables to the Semantic Catalog, and
+Each JSON file in `sources/` names the source's Connector and connection options, and takes the
+password from an environment variable or standard input. Registering a source passes the metadata
+of its four tables to the Semantic Catalog, and
 registering the glossary makes it a document the catalog's Generators read and cite. Both create
 build tasks; nothing has run them yet.
 

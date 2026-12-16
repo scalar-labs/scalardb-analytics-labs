@@ -14,8 +14,13 @@ import org.jspecify.annotations.Nullable;
  * The JSON form of what a table metadata retrieval did for one data source.
  *
  * @param tables one entry per registered table, in listed order
+ * @param unreadable the ranges whose tables the connector could not list, so their tables were not
+ *     retrieved
  */
-record TableMetadataOutput(List<TableOutput> tables) {
+record TableMetadataOutput(List<TableOutput> tables, List<UnreadableOutput> unreadable) {
+  /** A range of namespaces or tables the connector could not list, and why. */
+  record UnreadableOutput(List<String> scope, String reason) {}
+
   /**
    * One table's result.
    *
@@ -35,7 +40,10 @@ record TableMetadataOutput(List<TableOutput> tables) {
 
   static TableMetadataOutput of(TableMetadataRetrieval.Outcome outcome) {
     return new TableMetadataOutput(
-        outcome.tables().stream().map(TableMetadataOutput::output).toList());
+        outcome.tables().stream().map(TableMetadataOutput::output).toList(),
+        outcome.unreadable().stream()
+            .map(range -> new UnreadableOutput(range.scope(), range.reason()))
+            .toList());
   }
 
   private static TableOutput output(TableMetadataRetrieval.TableOutcome outcome) {

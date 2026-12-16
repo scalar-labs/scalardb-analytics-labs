@@ -74,27 +74,24 @@ Every later command needs `CATALOG_PASSWORD` in its environment.
 
 ## 4. Register the sources
 
-Pass a source password through an environment variable:
+Each source is registered from a JSON file in `sources/` that names its Connector and connection
+options. A password never appears in the file: `sources/warehouse.json` reads it from an
+environment variable,
 
 ```console
 export WAREHOUSE_PASSWORD=warehouse-reader-password
-"$CLI" source register --workspace ./workspace \
-  --name warehouse --type postgresql \
-  --host 127.0.0.1 --port 25432 --database warehouse \
-  --user reader --password-env WAREHOUSE_PASSWORD
+"$CLI" source register --workspace ./workspace --name warehouse --file sources/warehouse.json
 ```
 
-Or through standard input:
+and `sources/crm.json` from standard input:
 
 ```console
 printf '%s\n' crm-reader-password | "$CLI" source register --workspace ./workspace \
-  --name crm --type mysql \
-  --host 127.0.0.1 --port 13306 --database crm \
-  --user reader --password-stdin
+  --name crm --file sources/crm.json
 ```
 
 The catalog stores the source credentials, so later commands need only `CATALOG_PASSWORD`. Check
-the registrations, which never print passwords:
+the registrations, which print each source's Connector and its options but never a password:
 
 ```console
 "$CLI" source list --workspace ./workspace

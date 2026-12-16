@@ -9,11 +9,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.scalar.db.analytics.labs.application.ApplicationFailure;
 import com.scalar.db.analytics.labs.application.ApplicationRuntime;
 import com.scalar.db.analytics.labs.application.ArrowJson;
+import com.scalar.db.analytics.labs.application.source.SourceConnector;
+import com.scalar.db.analytics.labs.connector.ConnectorException;
 import com.scalar.db.analytics.labs.duckdb.DuckDbQueryEngine;
 import com.scalar.db.analytics.labs.duckdb.DuckDbQueryExecutionOptions;
-import com.scalar.db.analytics.labs.physical.PhysicalTable;
 import com.scalar.db.analytics.labs.query.QueryEngineException;
 import com.scalar.db.analytics.labs.query.QueryError;
 import com.scalar.db.analytics.labs.semantic.ConstructionSql;
@@ -27,6 +29,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -72,6 +75,9 @@ public final class EngineConstructionSql implements ConstructionSql {
   private final Clock clock;
   private @Nullable DuckDbQueryEngine engine;
   private @Nullable JsonNode sample;
+  // A source's tables as its Connector lists them, read once per instance: every statement of a
+  // build checks its inputs, and listing opens the source, which for Salesforce is a token request.
+  private final Map<String, List<List<String>>> listedTables = new HashMap<>();
 
   public EngineConstructionSql(
       ApplicationRuntime runtime, String catalogName, ConstructionSqlSettings settings) {
@@ -118,28 +124,39 @@ public final class EngineConstructionSql implements ConstructionSql {
   // Scope
 
   private void requireRegistered(List<Input> inputs) {
-    var tablesBySource = new HashMap<String, List<PhysicalTable>>();
     for (var input : inputs) {
       var table = input.table();
       var registration = table.registration();
-      if (!tablesBySource.containsKey(registration)) {
-        if (runtime.physicalCatalog().findDataSource(catalogName, registration).isEmpty()) {
-          throw new ConstructionSqlException(
-              "The declared table " + table.canonical() + " has no registered data source.");
-        }
-        tablesBySource.put(
-            registration, runtime.physicalCatalog().listTables(catalogName, registration));
+      if (!listedTables.containsKey(registration)) {
+        listedTables.put(registration, listedTables(table));
       }
-      var registered =
-          tablesBySource.get(registration).stream()
-              .anyMatch(
-                  physical ->
-                      physical.namespaceNames().equals(List.of(table.namespace()))
-                          && physical.name().equals(table.table()));
-      if (!registered) {
+      if (!listedTables.get(registration).contains(List.of(table.namespace(), table.table()))) {
         throw new ConstructionSqlException(
             "The declared table " + table.canonical() + " is not registered.");
       }
+    }
+  }
+
+  /** The tables of the declared table's data source, as its Connector lists them. */
+  private List<List<String>> listedTables(PhysicalCatalogReference.Table table) {
+    var connection =
+        runtime
+            .physicalCatalog()
+            .resolveConnection(catalogName, table.registration())
+            .orElseThrow(
+                () ->
+                    new ConstructionSqlException(
+                        "The declared table "
+                            + table.canonical()
+                            + " has no registered data source."));
+    try {
+      try (var reader = SourceConnector.open(runtime.connectorLibrary(), connection)) {
+        return reader.tables().entries();
+      }
+    } catch (ApplicationFailure e) {
+      throw new ConstructionSqlException(Objects.requireNonNull(e.getMessage()), e);
+    } catch (ConnectorException | IOException e) {
+      throw new ConstructionSqlException("The connector API library could not be loaded.", e);
     }
   }
 

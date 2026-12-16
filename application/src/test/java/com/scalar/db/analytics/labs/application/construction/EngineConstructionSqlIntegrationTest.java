@@ -23,6 +23,7 @@ import com.scalar.db.analytics.labs.semantic.model.PhysicalCatalogReference;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -123,24 +124,27 @@ class EngineConstructionSqlIntegrationTest {
                 Secret.of(STORE.getPassword())));
     var catalog = runtime.physicalCatalog();
     catalog.createCatalog(catalogName);
+    var warehouse = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
+    warehouse.put("host", plain(POSTGRES.getHost()));
+    warehouse.put(
+        "port",
+        plain(Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT))));
+    warehouse.put("database", plain(POSTGRES.getDatabaseName()));
+    warehouse.put("user", plain(POSTGRES.getUsername()));
+    warehouse.put(
+        "password", new DataSourceConnection.OptionValue.Hidden(Secret.of(POSTGRES_PASSWORD)));
     catalog.registerDataSource(
-        catalogName,
-        "warehouse",
-        new DataSourceConnection.PostgreSql(
-            POSTGRES.getHost(),
-            POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-            POSTGRES.getDatabaseName(),
-            POSTGRES.getUsername(),
-            Secret.of(POSTGRES_PASSWORD)));
-    catalog.registerDataSource(
-        catalogName,
-        "crm",
-        new DataSourceConnection.MySql(
-            MYSQL.getHost(),
-            MYSQL.getMappedPort(MYSQL_PORT),
-            Optional.of(MYSQL_DATABASE),
-            MYSQL_USER,
-            Secret.of(MYSQL_PASSWORD)));
+        catalogName, "warehouse", new DataSourceConnection("postgresql", warehouse));
+    var crm = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
+    crm.put("host", plain(MYSQL.getHost()));
+    crm.put("port", plain(Integer.toString(MYSQL.getMappedPort(MYSQL_PORT))));
+    crm.put("user", plain(MYSQL_USER));
+    crm.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(MYSQL_PASSWORD)));
+    catalog.registerDataSource(catalogName, "crm", new DataSourceConnection("mysql", crm));
+  }
+
+  private static DataSourceConnection.OptionValue plain(String value) {
+    return new DataSourceConnection.OptionValue.Plain(value);
   }
 
   @AfterEach

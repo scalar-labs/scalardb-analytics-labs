@@ -18,6 +18,7 @@ import java.io.StringWriter;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -187,21 +188,28 @@ class ApplicationRuntimeTest {
   }
 
   private static DataSourceConnection postgresConnection(String password) {
-    return new DataSourceConnection.PostgreSql(
-        POSTGRES.getHost(),
-        POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-        POSTGRES.getDatabaseName(),
-        POSTGRES.getUsername(),
-        Secret.of(password));
+    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
+    options.put("host", plain(POSTGRES.getHost()));
+    options.put(
+        "port",
+        plain(Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT))));
+    options.put("database", plain(POSTGRES.getDatabaseName()));
+    options.put("user", plain(POSTGRES.getUsername()));
+    options.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(password)));
+    return new DataSourceConnection("postgresql", options);
   }
 
   private static DataSourceConnection mysqlConnection() {
-    return new DataSourceConnection.MySql(
-        MYSQL.getHost(),
-        MYSQL.getMappedPort(MYSQL_PORT),
-        Optional.of(MYSQL_DATABASE),
-        MYSQL_USER,
-        Secret.of(MYSQL_PASSWORD));
+    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
+    options.put("host", plain(MYSQL.getHost()));
+    options.put("port", plain(Integer.toString(MYSQL.getMappedPort(MYSQL_PORT))));
+    options.put("user", plain(MYSQL_USER));
+    options.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(MYSQL_PASSWORD)));
+    return new DataSourceConnection("mysql", options);
+  }
+
+  private static DataSourceConnection.OptionValue plain(String value) {
+    return new DataSourceConnection.OptionValue.Plain(value);
   }
 
   private static List<List<Object>> rows(QueryResult queryResult) throws Exception {

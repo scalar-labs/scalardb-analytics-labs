@@ -376,26 +376,23 @@ class DistributionSmokeTest {
     var source = requireEnvironment().server(SOURCE);
     var environmentVariables = new HashMap<>(credentials);
     environmentVariables.putAll(variables);
-    return run(
-        environmentVariables,
-        "source",
-        "register",
-        "--workspace",
-        workspace,
-        "--name",
-        name,
-        "--type",
-        "postgresql",
-        "--host",
-        source.host(),
-        "--port",
-        Integer.toString(source.port()),
-        "--database",
-        "postgres",
-        "--user",
-        "postgres",
-        "--password-env",
-        passwordVariable);
+    return requireEnvironment()
+        .runWithInput(
+            environmentVariables,
+            """
+                {"connector": "postgresql",
+                 "options": {"host": "%s", "port": %d, "database": "postgres",
+                             "user": "postgres", "password": {"env": "%s"}}}
+                """
+                .formatted(source.host(), source.port(), passwordVariable),
+            "source",
+            "register",
+            "--workspace",
+            workspace,
+            "--name",
+            name,
+            "--file",
+            "-");
   }
 
   private Result run(String... arguments) throws Exception {

@@ -84,7 +84,7 @@ dependencies {
     // The connector read path takes data source connections as the Physical Catalog resolves them.
     api(project(":physical-catalog"))
     // The connector read path loads the DuckDB extension of the connectors distribution package.
-    implementation(project(":connector"))
+    api(project(":connector"))
     implementation(libs.arrow.c.data)
     implementation(libs.arrow.memory.unsafe)
     implementation(libs.duckdb.jdbc) {

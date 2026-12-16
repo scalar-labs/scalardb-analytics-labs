@@ -6,10 +6,18 @@ package com.scalar.db.analytics.labs.application.cli.catalog;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.scalar.db.analytics.labs.application.ApplicationFailure;
+import com.scalar.db.analytics.labs.application.ApplicationRuntime;
 import com.scalar.db.analytics.labs.application.cli.CliOutput;
 import com.scalar.db.analytics.labs.application.metadata.TableMetadataRetrieval;
-import com.scalar.db.analytics.labs.physical.PhysicalNamespace;
-import com.scalar.db.analytics.labs.physical.PhysicalTable;
+import com.scalar.db.analytics.labs.application.source.SourceConnector;
+import com.scalar.db.analytics.labs.connector.Column;
+import com.scalar.db.analytics.labs.connector.ConnectorException;
+import com.scalar.db.analytics.labs.connector.ConnectorLibrary;
+import com.scalar.db.analytics.labs.connector.TableMetadata;
+import com.scalar.db.analytics.labs.connector.TableMetadataResult;
+import com.scalar.db.analytics.labs.connector.TableRecord;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,7 +45,9 @@ public final class MetadataCommand implements Runnable {
   }
 }
 
-@Command(name = "list", description = "Lists namespaces, tables, and columns for a data source.")
+@Command(
+    name = "list",
+    description = "Lists the namespaces, tables, and columns a data source's connector reads.")
 final class MetadataListCommand extends WorkspaceCatalogCommand implements Callable<Integer> {
   @Option(names = "--source", required = true, paramLabel = "NAME")
   private @Nullable String sourceName;
@@ -50,53 +60,97 @@ final class MetadataListCommand extends WorkspaceCatalogCommand implements Calla
   public Integer call() throws JsonProcessingException {
     try {
       var source = Objects.requireNonNull(sourceName, "sourceName");
-      var metadata =
-          CatalogOperations.execute(
+      var output =
+          CatalogOperations.executeInWorkspace(
               workspaceDirectory(),
               environment,
-              (catalog, catalogName) -> {
-                if (catalog.findDataSource(catalogName, source).isEmpty()) {
-                  throw new ApplicationFailure(
-                      "SOURCE_NOT_FOUND", "The data source was not found.");
+              (workspace, runtime) -> {
+                var connection =
+                    runtime
+                        .physicalCatalog()
+                        .resolveConnection(workspace.catalogName(), source)
+                        .orElseThrow(
+                            () ->
+                                new ApplicationFailure(
+                                    "SOURCE_NOT_FOUND", "The data source was not found."));
+                try (var reader = SourceConnector.open(library(runtime), connection)) {
+                  return read(source, reader);
                 }
-                return new Metadata(
-                    catalog.listNamespaces(catalogName, source),
-                    catalog.listTables(catalogName, source));
               });
-      CliOutput.write(
-          commandSpec().commandLine().getOut(),
-          new MetadataOutput(
-              "scalardb-analytics/physical-metadata",
-              "1",
-              source,
-              metadata.namespaces().stream().map(PhysicalNamespace::names).toList(),
-              metadata.tables().stream().map(MetadataListCommand::output).toList()));
+      CliOutput.write(commandSpec().commandLine().getOut(), output);
       return CliOutput.SUCCESS;
     } catch (ApplicationFailure e) {
       return failure(e);
     }
   }
 
-  private record Metadata(List<PhysicalNamespace> namespaces, List<PhysicalTable> tables) {}
+  private static MetadataOutput read(String source, SourceConnector reader) {
+    var namespaces = reader.namespaces();
+    var listed = reader.tables();
+    final TableMetadataResult result;
+    try {
+      result = reader.tableMetadata(listed.entries());
+    } catch (ConnectorException e) {
+      throw SourceConnector.failure(e);
+    }
+    var unreadable = new ArrayList<UnreadableOutput>();
+    namespaces.unreadable().forEach(range -> unreadable.add(UnreadableOutput.of(range)));
+    listed.unreadable().forEach(range -> unreadable.add(UnreadableOutput.of(range)));
+    var tables = new ArrayList<TableOutput>();
+    for (var record : result.records()) {
+      switch (record) {
+        case TableRecord.Read read -> tables.add(output(source, read.metadata()));
+        case TableRecord.PermissionDenied denied ->
+            unreadable.add(new UnreadableOutput(denied.table(), denied.reason()));
+        case TableRecord.NotFound notFound ->
+            unreadable.add(new UnreadableOutput(notFound.table(), notFound.reason()));
+        // A listed table removed before its metadata was read is no longer there to list.
+        case TableRecord.DoesNotExist ignored -> {}
+      }
+    }
+    return new MetadataOutput(
+        "scalardb-analytics/physical-metadata",
+        "2",
+        source,
+        namespaces.entries(),
+        tables,
+        unreadable);
+  }
+
+  private static ConnectorLibrary library(ApplicationRuntime runtime) {
+    try {
+      return runtime.connectorLibrary();
+    } catch (ConnectorException | IOException e) {
+      throw new ApplicationFailure(
+          "DATA_SOURCE_READ_FAILED", "The connector API library could not be loaded.");
+    }
+  }
 
   private record MetadataOutput(
       String schema,
       String schemaVersion,
       String source,
       List<List<String>> namespaces,
-      List<TableOutput> tables) {}
+      List<TableOutput> tables,
+      List<UnreadableOutput> unreadable) {}
 
-  private static TableOutput output(PhysicalTable table) {
+  private static TableOutput output(String source, TableMetadata metadata) {
+    var names = metadata.table();
     return new TableOutput(
-        table.dataSourceName(),
-        table.namespaceNames(),
-        table.name(),
-        table.columns().stream().map(MetadataListCommand::output).toList());
+        source,
+        names.subList(0, names.size() - 1),
+        names.get(names.size() - 1),
+        metadata.columns().stream().map(MetadataListCommand::output).toList());
   }
 
-  private static ColumnOutput output(PhysicalTable.Column column) {
-    return new ColumnOutput(
-        column.name(), column.type(), column.ordinalPosition(), column.nullable());
+  private static ColumnOutput output(Column column) {
+    var type =
+        switch (column.type()) {
+          case Column.Type.Mapped mapped -> mapped.dataSourceType();
+          case Column.Type.Unsupported unsupported -> unsupported.dataSourceType();
+          case Column.Type.Unread ignored -> null;
+        };
+    return new ColumnOutput(column.name(), type, column.ordinal(), column.nullable());
   }
 
   private record TableOutput(
@@ -105,7 +159,16 @@ final class MetadataListCommand extends WorkspaceCatalogCommand implements Calla
       String name,
       List<ColumnOutput> columns) {}
 
-  private record ColumnOutput(String name, String type, int ordinalPosition, boolean nullable) {}
+  /** The column's Data Source type, or {@code null} when the Connector could not read it. */
+  private record ColumnOutput(
+      String name, @Nullable String type, int ordinalPosition, boolean nullable) {}
+
+  /** A table, or a range of namespaces or tables, that the Connector could not read. */
+  private record UnreadableOutput(List<String> scope, String reason) {
+    static UnreadableOutput of(SourceConnector.Unreadable range) {
+      return new UnreadableOutput(range.scope(), range.reason());
+    }
+  }
 }
 
 @Command(

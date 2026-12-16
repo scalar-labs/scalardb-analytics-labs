@@ -204,51 +204,49 @@ class QueryPathAcceptanceTest {
   void registersBothSourcesAsTheSkillDocuments() throws Exception {
     var warehouse = env().server(WAREHOUSE);
     var registeredWarehouse =
-        run(
-            "source",
-            "register",
-            "--workspace",
-            workspace,
-            "--name",
-            WAREHOUSE,
-            "--type",
-            "postgresql",
-            "--host",
-            warehouse.host(),
-            "--port",
-            Integer.toString(warehouse.port()),
-            "--database",
-            WAREHOUSE,
-            "--user",
-            READER,
-            "--password-env",
-            "WAREHOUSE_PASSWORD");
-    assertSuccessful(registeredWarehouse, "scalardb-analytics/source");
-
-    var crm = env().server(CRM);
-    var registeredCrm =
         record(
             env()
                 .runWithInput(
                     credentials,
-                    crmPassword + "\n",
+                    """
+                    {"connector": "postgresql",
+                     "options": {"host": "%s", "port": %d, "database": "%s", "user": "%s",
+                                 "password": {"env": "WAREHOUSE_PASSWORD"}}}
+                    """
+                        .formatted(warehouse.host(), warehouse.port(), WAREHOUSE, READER),
+                    "source",
+                    "register",
+                    "--workspace",
+                    workspace,
+                    "--name",
+                    WAREHOUSE,
+                    "--file",
+                    "-"));
+    assertSuccessful(registeredWarehouse, "scalardb-analytics/source");
+
+    var crm = env().server(CRM);
+    var crmVariables = new HashMap<>(credentials);
+    crmVariables.put("CRM_PASSWORD", crmPassword);
+    var registeredCrm =
+        record(
+            env()
+                .runWithInput(
+                    crmVariables,
+                    """
+                    {"connector": "mysql",
+                     "options": {"host": "%s", "port": %d, "user": "%s",
+                                 "password": {"env": "CRM_PASSWORD"},
+                                 "tinyint1_as_boolean": true}}
+                    """
+                        .formatted(crm.host(), crm.port(), READER),
                     "source",
                     "register",
                     "--workspace",
                     workspace,
                     "--name",
                     CRM,
-                    "--type",
-                    "mysql",
-                    "--host",
-                    crm.host(),
-                    "--port",
-                    Integer.toString(crm.port()),
-                    "--database",
-                    CRM,
-                    "--user",
-                    READER,
-                    "--password-stdin"));
+                    "--file",
+                    "-"));
     assertSuccessful(registeredCrm, "scalardb-analytics/source");
 
     var listed = run("source", "list", "--workspace", workspace);
@@ -260,8 +258,8 @@ class QueryPathAcceptanceTest {
       assertSuccessful(shown, "scalardb-analytics/source");
     }
 
-    // The interim registration resolves schemas through the upstream schema resolver, which
-    // omits columns of types it does not support, such as DECIMAL; queries still read them.
+    // Metadata is read through the Connector, so it lists every column queries read, DECIMAL
+    // included.
     var warehouseTables = metadata(WAREHOUSE);
     assertThat(warehouseTables).containsKey("sales.orders");
     assertThat(warehouseTables.get("sales.orders"))
@@ -272,6 +270,7 @@ class QueryPathAcceptanceTest {
             "ordered_on",
             "delivered_at",
             "pickup_time",
+            "amount",
             "status",
             "express",
             "note",
@@ -279,7 +278,8 @@ class QueryPathAcceptanceTest {
     assertThat(metadata(CRM))
         .containsEntry(
             "crm.customers",
-            List.of("customer_id", "name", "region", "signed_up", "loyalty_points"));
+            List.of(
+                "customer_id", "name", "region", "signed_up", "credit_limit", "loyalty_points"));
   }
 
   /** The columns of each table a source's metadata lists, by {@code namespace.table}. */

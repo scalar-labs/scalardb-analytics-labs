@@ -21,8 +21,6 @@ public sealed interface PhysicalCatalogError extends Serializable {
 
   record AlreadyExists(String message) implements PhysicalCatalogError {}
 
-  record DataSourceUnreachable(String message) implements PhysicalCatalogError {}
-
   record Unavailable(String message) implements PhysicalCatalogError {}
 
   record OperationFailed(String message) implements PhysicalCatalogError {}

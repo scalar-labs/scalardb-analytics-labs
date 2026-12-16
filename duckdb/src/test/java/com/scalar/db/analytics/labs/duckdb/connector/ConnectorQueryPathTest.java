@@ -7,6 +7,7 @@ package com.scalar.db.analytics.labs.duckdb.connector;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.scalar.db.analytics.labs.connector.ConnectorDescription;
 import com.scalar.db.analytics.labs.duckdb.DuckDbQueryEngine;
 import com.scalar.db.analytics.labs.duckdb.SourceAttachment;
 import com.scalar.db.analytics.labs.physical.DataSourceConnection;
@@ -19,9 +20,10 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import org.apache.arrow.vector.util.Text;
 import org.jspecify.annotations.Nullable;
@@ -227,25 +229,53 @@ class ConnectorQueryPathTest {
   }
 
   private static SourceAttachment postgresSource(String name, String password) {
+    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
+    options.put("host", plain(POSTGRES.getHost()));
+    options.put(
+        "port",
+        plain(Integer.toString(POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT))));
+    options.put("database", plain(POSTGRES.getDatabaseName()));
+    options.put("user", plain(POSTGRES.getUsername()));
+    options.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(password)));
     return ConnectorPath.attachment(
         name,
-        new DataSourceConnection.PostgreSql(
-            POSTGRES.getHost(),
-            POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT),
-            POSTGRES.getDatabaseName(),
-            POSTGRES.getUsername(),
-            Secret.of(password)));
+        new DataSourceConnection("postgresql", options),
+        description("postgresql", Map.of("port", ConnectorDescription.ValueType.INTEGER)));
   }
 
   private static SourceAttachment mysqlSource(String name) {
+    var options = new LinkedHashMap<String, DataSourceConnection.OptionValue>();
+    options.put("host", plain(MYSQL.getHost()));
+    options.put("port", plain(Integer.toString(MYSQL.getMappedPort(MYSQL_PORT))));
+    options.put("user", plain(MYSQL_USER));
+    options.put("password", new DataSourceConnection.OptionValue.Hidden(Secret.of(MYSQL_PASSWORD)));
+    // MySQL declares BOOL and BOOLEAN as tinyint(1), which therefore reads as BOOLEAN.
+    options.put("tinyint1_as_boolean", plain("true"));
     return ConnectorPath.attachment(
         name,
-        new DataSourceConnection.MySql(
-            MYSQL.getHost(),
-            MYSQL.getMappedPort(MYSQL_PORT),
-            Optional.of(MYSQL_DATABASE),
-            MYSQL_USER,
-            Secret.of(MYSQL_PASSWORD)));
+        new DataSourceConnection("mysql", options),
+        description(
+            "mysql",
+            Map.of(
+                "port",
+                ConnectorDescription.ValueType.INTEGER,
+                "tinyint1_as_boolean",
+                ConnectorDescription.ValueType.BOOLEAN)));
+  }
+
+  private static DataSourceConnection.OptionValue plain(String value) {
+    return new DataSourceConnection.OptionValue.Plain(value);
+  }
+
+  /**
+   * The value types the Connector's static information states for its options that are not strings.
+   */
+  private static ConnectorDescription description(
+      String connector, Map<String, ConnectorDescription.ValueType> types) {
+    var options = new LinkedHashMap<String, ConnectorDescription.Option>();
+    types.forEach(
+        (key, type) -> options.put(key, new ConnectorDescription.Option(key, false, false, type)));
+    return new ConnectorDescription(connector, options);
   }
 
   private static List<String> postgresStatementsContaining(String marker) {
