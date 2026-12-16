@@ -1,8 +1,9 @@
 name: Package
 
-# Builds the distribution archive of every platform, keeps it as a workflow
-# artifact, and publishes it as a GitHub Release when a `v<version>` tag is
-# pushed, with the version's section of CHANGELOG.md as its notes. The build
+# Runs the checks on every pull request. On a push to main or a `v<version>`
+# tag, it also builds the distribution archive of every platform and keeps it
+# as a workflow artifact, and on the tag it publishes the archives as a GitHub
+# Release, with the version's section of CHANGELOG.md as its notes. The build
 # takes the product version from that tag.
 #
 # The build reads the private ScalarDB SQL package registry with the
@@ -58,19 +59,23 @@ jobs:
             **/build/reports/tests/
             **/build/test-results/
       - name: Build archive
+        if: github.event_name != 'pull_request'
         env:
           GPR_USERNAME: ${{ github.repository_owner }}
           GPR_PASSWORD: ${{ secrets.CR_PAT }}
         run: ./gradlew distTar
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name != 'pull_request'
         with:
           name: distribution-${{ matrix.platform }}
           path: application/build/distributions/*-${{ matrix.platform }}.tar.gz
           if-no-files-found: error
 
   # macOS runners have no Docker, so this job builds the archive without
-  # running the Testcontainers-based checks and distribution tests.
+  # running the Testcontainers-based checks and distribution tests. With no
+  # checks to run, it is skipped on pull requests.
   macos:
+    if: github.event_name != 'pull_request'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

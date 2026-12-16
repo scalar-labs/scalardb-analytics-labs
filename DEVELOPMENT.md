@@ -189,9 +189,10 @@ versioned separately and pinned in [`gradle/libs.versions.toml`](gradle/libs.ver
 
 ## Continuous integration
 
-The [`Package`](.github/workflows/package.yml) workflow builds the distribution archive of every
-platform on pull requests and on `main`. The Linux jobs also run `check`, `distSmokeTest`, and
-`queryAcceptanceTest`; the macOS job only builds, because its runners have no Docker. The workflow
+The [`Package`](.github/workflows/package.yml) workflow runs `check`, `distSmokeTest`, and
+`queryAcceptanceTest` on Linux for pull requests and on `main`. On `main` and release tags, it also
+builds the distribution archive of every platform; the macOS job only builds, because its runners
+have no Docker, so it does not run on pull requests. The workflow
 reads the ScalarDB SQL package registry with the organization secret `CR_PAT`, which
 `scalar-labs/scalardb-analytics` uses for the same registry.
 
