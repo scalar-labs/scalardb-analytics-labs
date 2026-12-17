@@ -1,0 +1,19 @@
+{
+  "name": "scalardb-analytics-labs-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "@types/markdown-it-footnote": "3.0.4",
+    "markdown-it-footnote": "4.0.0",
+    "mermaid": "12.4.1",
+    "vitepress": "1.6.4",
+    "vitepress-plugin-llms": "1.15.0",
+    "vitepress-plugin-mermaid": "2.0.17",
+    "vue": "3.5.46"
+  }
+}

@@ -1,29 +1,32 @@
-# 販売ドメイン用語集
+# Sales domain glossary
 
-販売部門が業務で使う用語の定義です。EC（オンラインショップ）と実店舗の両方を扱います。
+The terms the sales department uses in its work. The department sells both online (EC) and in
+physical stores.
 
-## 売上
+## Sales
 
-- **EC売上**: EC の注文の税抜金額の合計。キャンセルされた注文と返品された注文は含めない。
-  どの期間の売上かは注文日で判定する。単に「売上」と言うときは EC売上を指す。
-- **店舗売上**: 実店舗の POS で記録した販売の税抜金額の合計。会員カードを使わない販売も含む。
-  どの期間の売上かは販売日で判定する。
-- 金額はすべて円（JPY）。税額は別の項目で管理し、売上には含めない。
+- **EC sales**: the total pre-tax amount of EC orders, excluding cancelled and returned orders. The
+  order date decides which period a sale belongs to. "Sales" alone means EC sales.
+- **Store sales**: the total pre-tax amount of sales recorded by the in-store POS, including sales
+  without a member card. The sale date decides which period a sale belongs to.
+- All amounts are in Japanese yen (JPY). Tax is recorded separately and is not part of sales.
 
-## 注文ステータス
+## Order status
 
-EC の注文ステータスは次のコードで記録する。
+EC orders record their status with these codes:
 
-| コード | 意味 |
+| Code | Meaning |
 | --- | --- |
-| shipped | 出荷済み |
-| delivered | 配達済み |
-| cancelled | キャンセル（売上に含めない） |
-| returned | 返品（売上に含めない） |
+| shipped | Shipped |
+| delivered | Delivered |
+| cancelled | Cancelled; not counted as sales |
+| returned | Returned; not counted as sales |
 
-## 会員
+## Members
 
-- **会員ランク**: 店舗会員のランク。G はゴールド、S はシルバー、B はブロンズ。
-- **顧客の同一性**: EC の顧客と店舗の会員は、登録メールアドレスが一致すれば同一人物とみなす。
-  店舗会員のメールアドレスは店頭で手入力されるため、大文字と小文字を区別せずに比較する。
-- **両方で購入した顧客**: 同じ期間に EC での注文と店舗での購入の両方がある顧客。
+- **Member rank**: a store member's rank. G is gold, S is silver, and B is bronze.
+- **Customer identity**: an EC customer and a store member are the same person when their
+  registered email addresses match. Store staff type members' email addresses by hand, so the
+  addresses are compared without regard to letter case.
+- **Customer who bought through both channels**: a customer with both an EC order and an in-store
+  purchase in the same period.

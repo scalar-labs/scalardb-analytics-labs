@@ -195,6 +195,22 @@ platform on pull requests and on `main`. The Linux jobs also run `check`, `distS
 reads the ScalarDB SQL package registry with the organization secret `CR_PAT`, which
 `scalar-labs/scalardb-analytics` uses for the same registry.
 
+## Documentation site
+
+The [documentation site](https://scalar-labs.github.io/scalardb-analytics-labs/) has its own pages
+under `site/`, written for first-time readers; `docs/` stays the canonical reference, as
+[`docs/README.md`](docs/README.md#documentation-site) describes. It is built with VitePress and
+needs Node.js 24 and pnpm:
+
+```console
+pnpm --dir site install --frozen-lockfile
+pnpm --dir site dev      # serve with live reload
+pnpm --dir site build    # what CI runs; dead links fail it
+```
+
+The [`Docs`](.github/workflows/docs.yml) workflow builds the site on pull requests and deploys it
+to GitHub Pages on each `main` push.
+
 ## Release
 
 1. Move the `Unreleased` entries of [`CHANGELOG.md`](CHANGELOG.md) into a section for the release
