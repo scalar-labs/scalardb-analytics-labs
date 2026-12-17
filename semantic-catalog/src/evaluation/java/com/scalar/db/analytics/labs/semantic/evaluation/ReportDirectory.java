@@ -38,19 +38,14 @@ final class ReportDirectory {
     return index;
   }
 
-  /** The reports this version can read; any other is left out of the index with a warning. */
+  /** Every report kept; one that cannot be read is left out of the index with a warning. */
   private List<HtmlPages.KeptRun> kept() throws IOException {
     var runs = new ArrayList<HtmlPages.KeptRun>();
     try (Stream<Path> files = Files.find(root, 3, (path, attributes) -> isReport(path))) {
       for (var file : files.sorted().toList()) {
         var directory = root.relativize(file.getParent());
         try {
-          var report = MAPPER.readTree(file.toFile());
-          if (Report.isReadable(report)) {
-            runs.add(new HtmlPages.KeptRun(slashed(directory), report));
-          } else {
-            warnings.println("Not in the index, written in another format: " + file);
-          }
+          runs.add(new HtmlPages.KeptRun(slashed(directory), MAPPER.readTree(file.toFile())));
         } catch (IOException e) {
           warnings.println("Not in the index, unreadable: " + file + ": " + e.getMessage());
         }

@@ -17,10 +17,13 @@ import static com.scalar.db.analytics.labs.semantic.EcPosInput.SALE_MEMBER_ID;
 
 import com.scalar.db.analytics.labs.semantic.CaseChecks.Check;
 import com.scalar.db.analytics.labs.semantic.CaseRun.Element;
+import com.scalar.db.analytics.labs.semantic.evaluation.CaseDescription;
+import com.scalar.db.analytics.labs.semantic.evaluation.CheckSpec;
 import com.scalar.db.analytics.labs.semantic.evaluation.EvaluationCase;
 import com.scalar.db.analytics.labs.semantic.evaluation.Models;
 import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
 import com.scalar.db.analytics.labs.semantic.evaluation.ReaderQuestion;
+import com.scalar.db.analytics.labs.semantic.evaluation.RunRecord;
 import com.scalar.db.analytics.labs.semantic.model.FactRevision;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.CheckResult;
@@ -48,34 +51,49 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
 
   private final List<Check> checks =
       List.of(
-          // Glossary: customers and members are the same people when their e-mail addresses match.
           new Check(
               "email-correspondence",
+              "a correspondence between "
+                  + CUSTOMER_EMAIL
+                  + " and "
+                  + MEMBER_EMAIL
+                  + " is proposed, in either direction",
+              "The glossary: " + EcPosInput.SAME_PERSON,
               run ->
                   emailExistence(run)
-                      .<Outcome>map(found -> new Outcome.Passed())
+                      .<Outcome>map(
+                          found -> new Outcome.Passed("proposed as " + run.name(found.edge())))
                       .orElseGet(() -> noEmailCorrespondence(run))),
-          // Glossary: members' addresses are typed in at the store, so they are compared ignoring
-          // letter case.
-          new Check("email-compared-ignoring-case", CorrespondenceInferenceCase::ignoringCase),
+          new Check(
+              "email-compared-ignoring-case",
+              "both e-mail Fields are lower-cased, with no step but lower-case, trim, and"
+                  + " unicode-nfkc",
+              "The glossary: 店舗会員のメールアドレスは店頭で手入力されるため、大文字と小文字を区別せずに比較する",
+              CorrespondenceInferenceCase::ignoringCase),
           new Check(
               "email-definition",
+              "the e-mail correspondence has a business definition, from which a reader answers"
+                  + " \"When are an EC customer and a store member taken to be the same person?\""
+                  + " with: when their registered e-mail addresses match",
+              "The glossary: " + EcPosInput.SAME_PERSON,
               run ->
                   emailExistence(run)
                       .map(found -> definition(run, found))
                       .orElseGet(() -> noEmailCorrespondence(run))),
-          // Demo rehearsal: the inferred e-mail correspondence carried no support from the data, so
-          // the policy evaluation could not adopt it. Its candidate should say how its values
-          // match.
           new Check(
               "email-correspondence-has-data-support",
+              "a data check supports the existence of the e-mail correspondence",
+              "Demo rehearsal: the inferred e-mail correspondence carried no support from the"
+                  + " data, so the policy evaluation could not adopt it (#17)",
               run ->
                   emailExistence(run)
                       .map(CorrespondenceInferenceCase::dataSupport)
                       .orElseGet(() -> noEmailCorrespondence(run))),
-          // Glossary: customer and member numbers are assigned separately, so equal numbers need
-          // not be one person.
-          new Check("numbers-do-not-correspond", CorrespondenceInferenceCase::numbersApart));
+          new Check(
+              "numbers-do-not-correspond",
+              "no correspondence between a customer number and a member number is proposed",
+              "The glossary: 顧客番号 (customer_id) と会員番号 (member_id) は別々に採番しており、同じ番号でも同じ人物とは限らない",
+              CorrespondenceInferenceCase::numbersApart));
 
   @Override
   public String name() {
@@ -83,12 +101,26 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
   }
 
   @Override
-  public List<String> checks() {
-    return CaseChecks.names(checks);
+  public CaseDescription description() {
+    return new CaseDescription(
+        "Identifier correspondence inference on the EC and POS sources: which columns of"
+            + " different tables identify the same customers, and how their values are"
+            + " normalized. Concepts are scripted so that customers, members, and every column"
+            + " that identifies them stand for one customer concept, which puts their e-mail"
+            + " addresses and their numbers alike side by side. What correspondence inference"
+            + " proposes stays a candidate.",
+        List.of(CORRESPONDENCE),
+        EcPosInput.premises(Set.of(ROW, FIELD, CONCEPT)),
+        EcPosInput.inputs());
   }
 
   @Override
-  public Map<String, Outcome> run(Models models) {
+  public List<CheckSpec> checks() {
+    return CaseChecks.specs(checks);
+  }
+
+  @Override
+  public RunRecord run(Models models) {
     var store = EvaluationStore.open();
     var scenario = new Scenario(store);
     var data = EcPosInput.data();
@@ -107,7 +139,9 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
       var finished =
           EcPosInput.build(
               scenario, CaseInput.Premises.adopting(Set.of(ROW, FIELD, CONCEPT)), data, model);
-      return CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader()));
+      return new RunRecord(
+          CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader())),
+          CaseTrace.of(scenario, finished, model, Set.of(CORRESPONDENCE)));
     } finally {
       try {
         data.close();
@@ -161,7 +195,14 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
       }
     }
     return problems.isEmpty()
-        ? new Outcome.Passed()
+        ? new Outcome.Passed(
+            CUSTOMER_EMAIL
+                + " "
+                + steps(run, found.get(), CUSTOMER_EMAIL)
+                + ", "
+                + MEMBER_EMAIL
+                + " "
+                + steps(run, found.get(), MEMBER_EMAIL))
         : new Outcome.Failed(String.join("; ", problems));
   }
 
@@ -213,7 +254,9 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
             check ->
                 check.method() == ValidationMethod.DATA_CHECK
                     && check.result() == CheckResult.SUPPORTED)) {
-      return new Outcome.Passed();
+      return new Outcome.Passed(
+          "supported by "
+              + checks.stream().map(check -> check.method() + " " + check.result()).toList());
     }
     return new Outcome.Failed(
         "no data check supports its existence: "
@@ -239,7 +282,7 @@ final class CorrespondenceInferenceCase implements EvaluationCase {
       }
     }
     return proposed.isEmpty()
-        ? new Outcome.Passed()
+        ? new Outcome.Passed("no correspondence between numbers was proposed")
         : new Outcome.Failed("numbers were matched: " + proposed);
   }
 }

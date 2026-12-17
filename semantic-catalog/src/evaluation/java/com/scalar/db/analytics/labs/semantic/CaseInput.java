@@ -11,6 +11,7 @@ import com.scalar.db.analytics.labs.semantic.TableMetadataObservation.Read;
 import com.scalar.db.analytics.labs.semantic.TableMetadataObservation.SourceMetadata;
 import com.scalar.db.analytics.labs.semantic.policy.PolicyEvaluationModel;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
@@ -29,6 +30,41 @@ final class CaseInput {
         .put("nullable", nullable)
         .put("dataSourceType", kind)
         .set("analyticsType", JSON.objectNode().put("kind", kind));
+  }
+
+  /**
+   * A table a case registers.
+   *
+   * @param identifier its name, {@code <catalog>.<schema>.<table>}
+   * @param key the column of its primary key
+   */
+  record Table(String identifier, String comment, String key, List<ObjectNode> columns) {
+    Table(String identifier, String comment, String key, ObjectNode... columns) {
+      this(identifier, comment, key, List.of(columns));
+    }
+
+    void register(Scenario s) {
+      CaseInput.register(s, identifier, comment, key, columns.toArray(ObjectNode[]::new));
+    }
+  }
+
+  /** The tables as a report shows them: each with its comment, columns, and primary key. */
+  static String describe(List<Table> tables) {
+    var text = new StringBuilder();
+    for (var table : tables) {
+      text.append(table.identifier()).append("  -- ").append(table.comment()).append('\n');
+      for (var column : table.columns()) {
+        var name = column.path("name").asText();
+        text.append("  ")
+            .append(name)
+            .append(' ')
+            .append(column.path("dataSourceType").asText())
+            .append(column.path("nullable").asBoolean() ? "" : " not null")
+            .append(name.equals(table.key()) ? " primary key" : "")
+            .append('\n');
+      }
+    }
+    return text.toString();
   }
 
   /**

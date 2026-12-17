@@ -7,12 +7,16 @@ package com.scalar.db.analytics.labs.semantic;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scalar.db.analytics.labs.semantic.generator.Generators;
 import com.scalar.db.analytics.labs.semantic.generator.ModelGenerator;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -35,6 +39,8 @@ final class RoutedModel implements LanguageModel {
 
   private final Map<String, String> routed = new HashMap<>();
   private final Map<String, Function<JsonNode, String>> scripted = new HashMap<>();
+  private final Map<String, String> scriptedNames = new HashMap<>();
+  private final ArrayNode calls = JsonNodeFactory.instance.arrayNode();
   private final Map<String, String> lastAnswers = new ConcurrentHashMap<>();
   private final Set<String> others = new HashSet<>();
 
@@ -59,6 +65,7 @@ final class RoutedModel implements LanguageModel {
           routed.put(asking.instructions(), asking.name());
         } else if (scripts.containsKey(asking.name())) {
           scriptsByInstructions.put(asking.instructions(), scripts.get(asking.name()));
+          scriptedNames.put(asking.instructions(), asking.name());
         } else {
           others.add(asking.instructions());
         }
@@ -83,6 +90,32 @@ final class RoutedModel implements LanguageModel {
         .map(answer -> answer.length() <= QUOTED ? answer : answer.substring(0, QUOTED) + "...");
   }
 
+  /**
+   * Every call to the evaluated model and to a script, in the order they were made, with the
+   * Generator, the whole request (instructions, input, and answer schema), and the answer or the
+   * error.
+   */
+  ArrayNode calls() {
+    synchronized (calls) {
+      return calls.deepCopy();
+    }
+  }
+
+  private ObjectNode record(
+      String generator, String route, String instructions, String input, JsonNode answerSchema) {
+    synchronized (calls) {
+      var call =
+          calls
+              .addObject()
+              .put("generator", generator)
+              .put("route", route)
+              .put("instructions", instructions)
+              .put("input", input);
+      call.set("answerSchema", answerSchema);
+      return call;
+    }
+  }
+
   @Override
   public JsonNode identity() {
     return evaluated.identity();
@@ -92,7 +125,19 @@ final class RoutedModel implements LanguageModel {
   public String complete(String instructions, String input, JsonNode answerSchema) {
     var generator = routed.get(instructions);
     if (generator != null) {
-      var answer = evaluated.complete(instructions, input, answerSchema);
+      var call = record(generator, "evaluated", instructions, input, answerSchema);
+      String answer;
+      try {
+        answer = evaluated.complete(instructions, input, answerSchema);
+      } catch (RuntimeException e) {
+        synchronized (calls) {
+          call.put("error", String.valueOf(e.getMessage()));
+        }
+        throw e;
+      }
+      synchronized (calls) {
+        call.put("answer", answer);
+      }
       // A blank answer is no answer: it neither shows what broke nor that the model was reached.
       if (!answer.isBlank()) {
         lastAnswers.put(generator, answer);
@@ -101,11 +146,23 @@ final class RoutedModel implements LanguageModel {
     }
     var script = scripted.get(instructions);
     if (script != null) {
+      String answer;
       try {
-        return script.apply(MAPPER.readTree(input));
+        answer = script.apply(MAPPER.readTree(input));
       } catch (JsonProcessingException e) {
         throw new IllegalStateException("A Generator's input is not JSON", e);
       }
+      var call =
+          record(
+              Objects.requireNonNull(scriptedNames.get(instructions)),
+              "scripted",
+              instructions,
+              input,
+              answerSchema);
+      synchronized (calls) {
+        call.put("answer", answer);
+      }
+      return answer;
     }
     if (others.contains(instructions)) {
       return NO_TARGETS;

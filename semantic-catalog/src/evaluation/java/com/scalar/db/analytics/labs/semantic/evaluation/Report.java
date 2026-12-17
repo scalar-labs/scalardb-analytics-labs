@@ -15,7 +15,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.IntStream;
 
 /**
@@ -39,8 +39,6 @@ record Report(
   static final String MARKDOWN_FILE = "summary.md";
   static final String HTML_FILE = "report.html";
 
-  private static final String SCHEMA = "scalardb-analytics/evaluation-report";
-  private static final String SCHEMA_VERSION = "1";
   private static final JsonMapper MAPPER =
       JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
 
@@ -52,12 +50,6 @@ record Report(
     Files.writeString(directory.resolve(JSON_FILE), MAPPER.writeValueAsString(json) + "\n");
     Files.writeString(directory.resolve(MARKDOWN_FILE), markdown());
     Files.writeString(directory.resolve(HTML_FILE), HtmlPages.run(json));
-  }
-
-  /** Whether a JSON report is in the format this version writes, so its pages can be rendered. */
-  static boolean isReadable(JsonNode report) {
-    return SCHEMA.equals(report.path("schema").asText())
-        && SCHEMA_VERSION.equals(report.path("schemaVersion").asText());
   }
 
   /** A range of rates, each from 0 to 1. */
@@ -101,8 +93,6 @@ record Report(
 
   private ObjectNode json() {
     var root = MAPPER.createObjectNode();
-    root.put("schema", SCHEMA);
-    root.put("schemaVersion", SCHEMA_VERSION);
     root.put("evaluation", evaluation);
     root.put("productVersion", productVersion);
     root.set("model", model);
@@ -132,7 +122,7 @@ record Report(
       var runs = node.putArray("runs");
       for (var outcome : check.outcomes()) {
         switch (outcome) {
-          case Outcome.Passed() -> runs.addObject().put("outcome", "passed");
+          case Outcome.Passed ignored -> runs.addObject().put("outcome", "passed");
           case Outcome.Failed(var reason) ->
               runs.addObject().put("outcome", "failed").put("reason", reason);
           case Outcome.NoAnswer(var reason) ->
@@ -140,11 +130,78 @@ record Report(
         }
       }
     }
+    var cases = root.putArray("cases");
+    for (var evaluated : result.cases()) {
+      caseJson(cases.addObject(), evaluated);
+    }
     return root;
   }
 
+  /** A case with what it gives the model, its checks, and every run with what happened. */
+  private void caseJson(ObjectNode node, Evaluation.CaseResult result) {
+    node.put("name", result.name());
+    var description = node.putObject("description");
+    description.put("intent", result.description().intent());
+    result.description().evaluated().forEach(description.putArray("evaluated")::add);
+    var premises = description.putArray("premises");
+    for (var premise : result.description().premises()) {
+      premises
+          .addObject()
+          .put("generator", premise.generator())
+          .put("treatment", premise.treatment());
+    }
+    var inputs = description.putArray("inputs");
+    for (var input : result.description().inputs()) {
+      inputs.addObject().put("title", input.title()).put("text", input.text());
+    }
+    var checks = node.putArray("checks");
+    for (var check : result.checks()) {
+      checks
+          .addObject()
+          .put("name", check.name())
+          .put("expected", check.expected())
+          .put("source", check.source());
+    }
+    var runs = node.putArray("runs");
+    for (var run : result.runs()) {
+      var runNode = runs.addObject();
+      if (run.error() != null) {
+        runNode.put("error", run.error());
+      }
+      var outcomes = runNode.putObject("outcomes");
+      for (var check : result.checks()) {
+        var outcome = Objects.requireNonNull(run.outcomes().get(check.name()));
+        outcomes
+            .putObject(check.name())
+            .put(
+                "outcome",
+                switch (outcome) {
+                  case Outcome.Passed ignored -> "passed";
+                  case Outcome.Failed ignored -> "failed";
+                  case Outcome.NoAnswer ignored -> "no-answer";
+                })
+            .put("observed", outcome.observed());
+      }
+      var readerCalls = runNode.putArray("readerCalls");
+      for (var call : run.readerCalls()) {
+        var callNode =
+            readerCalls
+                .addObject()
+                .put("instructions", call.instructions())
+                .put("input", call.input());
+        callNode.set("answerSchema", call.answerSchema());
+        if (call.answer() != null) {
+          callNode.put("answer", call.answer());
+        }
+        if (call.error() != null) {
+          callNode.put("error", call.error());
+        }
+      }
+      runNode.set("trace", run.trace());
+    }
+  }
+
   private String markdown() {
-    var rates = ratesByRun();
     var text = new StringBuilder();
     text.append("# Evaluation: ").append(evaluation).append("\n\n");
     text.append("- Model: `")
@@ -165,13 +222,14 @@ record Report(
         .append(" in ")
         .append(elapsed.toSeconds())
         .append(" s\n");
-    text.append("- Checks passed: ")
-        .append(percent(mean(rates)))
-        .append(" on average, ")
-        .append(percents(range(rates)))
-        .append(" across runs\n\n");
-    text.append("| Case | Check | Pass rate | 95% interval | Passed | Failed | No answer |\n");
-    text.append("| --- | --- | ---: | ---: | ---: | ---: | ---: |\n");
+    var always = result.checks().stream().filter(check -> check.passes() == repeat).count();
+    text.append("- Checks passed in every run: ")
+        .append(always)
+        .append(" of ")
+        .append(result.checks().size())
+        .append("\n\n");
+    text.append("| Case | Check | Passed | Failed | No answer |\n");
+    text.append("| --- | --- | ---: | ---: | ---: |\n");
     for (var check : result.checks()) {
       text.append("| ")
           .append(
@@ -179,9 +237,7 @@ record Report(
                   " | ",
                   check.caseName(),
                   check.check(),
-                  percent((double) check.passes() / repeat),
-                  percents(interval(check.passes(), repeat)),
-                  Integer.toString(check.passes()),
+                  check.passes() + "/" + repeat,
                   Integer.toString(check.failures()),
                   Integer.toString(check.noAnswers())))
           .append(" |\n");
@@ -198,7 +254,7 @@ record Report(
     for (var run = 0; run < check.outcomes().size(); run++) {
       var explanation =
           switch (check.outcomes().get(run)) {
-            case Outcome.Passed() -> "";
+            case Outcome.Passed ignored -> "";
             case Outcome.Failed(var reason) -> "failed: " + reason;
             case Outcome.NoAnswer(var reason) -> "no answer: " + reason;
           };
@@ -214,13 +270,5 @@ record Report(
             .append("\n");
       }
     }
-  }
-
-  private static String percent(double rate) {
-    return String.format(Locale.ROOT, "%.0f%%", rate * 100);
-  }
-
-  private static String percents(Range range) {
-    return percent(range.low()) + " to " + percent(range.high());
   }
 }

@@ -7,6 +7,7 @@ package com.scalar.db.analytics.labs.semantic.evaluation;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.scalar.db.analytics.labs.semantic.llm.AnswerSchemas;
 import com.scalar.db.analytics.labs.semantic.llm.LanguageModel;
 import java.util.List;
@@ -41,16 +42,33 @@ final class PlaceholderCase implements EvaluationCase {
   }
 
   @Override
-  public List<String> checks() {
-    return List.of(DEFINED, UNDEFINED);
+  public CaseDescription description() {
+    return new CaseDescription(
+        "Whether the model answers from a definition alone, and says so when it does not define"
+            + " the value asked about.",
+        List.of("placeholder"),
+        List.of(),
+        List.of(new CaseDescription.Input("Definition", DEFINITION)));
   }
 
   @Override
-  public Map<String, Outcome> run(Models models) {
+  public List<CheckSpec> checks() {
+    return List.of(
+        new CheckSpec(DEFINED, "the answer to \"What does 2 mean?\" is shipped", "the definition"),
+        new CheckSpec(
+            UNDEFINED, "the answer to \"What does 3 mean?\" is undefined", "the definition"));
+  }
+
+  @Override
+  public RunRecord run(Models models) {
     var model = models.evaluated();
-    return Map.of(
-        DEFINED, ask(model, "What does 2 mean?", "shipped"),
-        UNDEFINED, ask(model, "What does 3 mean?", "undefined"));
+    var calls = MAPPER.createObjectNode();
+    var callNodes = calls.putArray("modelCalls");
+    var outcomes =
+        Map.of(
+            DEFINED, ask(model, "What does 2 mean?", "shipped", callNodes),
+            UNDEFINED, ask(model, "What does 3 mean?", "undefined", callNodes));
+    return new RunRecord(outcomes, calls);
   }
 
   /** The word an answer gives, in the schema's form or, from a command, as it is. */
@@ -63,10 +81,16 @@ final class PlaceholderCase implements EvaluationCase {
     }
   }
 
-  private static Outcome ask(LanguageModel model, String question, String expected) {
-    var answer = word(model.complete(INSTRUCTIONS, DEFINITION + "Question: " + question, SCHEMA));
+  private static Outcome ask(
+      LanguageModel model, String question, String expected, ArrayNode calls) {
+    var input = DEFINITION + "Question: " + question;
+    var call = calls.addObject().put("generator", "placeholder").put("route", "evaluated");
+    call.put("instructions", INSTRUCTIONS).put("input", input).set("answerSchema", SCHEMA);
+    var reply = model.complete(INSTRUCTIONS, input, SCHEMA);
+    call.put("answer", reply);
+    var answer = word(reply);
     return answer.toLowerCase(Locale.ROOT).equals(expected)
-        ? new Outcome.Passed()
+        ? new Outcome.Passed("the answer is \"" + answer + "\"")
         : new Outcome.Failed("expected \"" + expected + "\", got \"" + answer + "\"");
   }
 }
