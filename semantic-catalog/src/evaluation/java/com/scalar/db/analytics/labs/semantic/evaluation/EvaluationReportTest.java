@@ -35,8 +35,8 @@ class EvaluationReportTest {
     assertThat(report.at("/checks/1/runs/0/reason").asText()).contains("got \"shipped\"");
 
     assertThat(Files.readString(written("summary.md")))
-        .contains("| placeholder | defined-value | 100% | 44% to 100% | 3 | 0 | 0 |")
-        .contains("| placeholder | undefined-value | 0% | 0% to 56% | 0 | 3 | 0 |");
+        .contains("| placeholder | defined-value | 3/3 | 0 | 0 |")
+        .contains("| placeholder | undefined-value | 0/3 | 3 | 0 |");
   }
 
   @Test
@@ -50,10 +50,31 @@ class EvaluationReportTest {
     var index = Files.readString(directory.resolve("index.html"));
     // One row per run, and one column per run in each check's history.
     assertThat(index.split("/report.html\">", -1)).hasSize(5);
-    assertThat(index).contains("placeholder / defined-value").contains(">100%<").contains(">0%<");
+    assertThat(index).contains("defined-value").contains(">3/3<").contains(">0/3<");
     // What a model says is shown as text, never as markup.
     var failed = Files.readString(written("report.html"));
     assertThat(failed + Files.readString(directory.resolve("index.html"))).doesNotContain("<b>");
+  }
+
+  @Test
+  void theRunPageShowsWhatEachRunGaveTheModelAndWhatEachCheckFound() throws IOException {
+    assertThat(evaluate("cat > /dev/null; echo shipped")).isZero();
+
+    var page = Files.readString(written("report.html"));
+    // What the case is about and what it gives the model.
+    assertThat(page)
+        .contains("Whether the model answers from a definition alone")
+        .contains("in orders.status, 1 means ordered and 2 means shipped");
+    // Each check with what it expects, and, in every run, what it found.
+    assertThat(page)
+        .contains("the answer to &quot;What does 2 mean?&quot; is shipped")
+        .contains("the answer is &quot;shipped&quot;")
+        .contains("expected &quot;undefined&quot;, got &quot;shipped&quot;");
+    // Every call to the model in every run, with its input and answer.
+    assertThat(page.split("Question: What does 2 mean\\?", -1)).hasSize(4);
+    assertThat(page).contains("answered by the evaluated model");
+    // Which runs did not pass, each a link to its run.
+    assertThat(page).contains("href=\"#case-0-run-3\"");
   }
 
   @Test
@@ -75,7 +96,7 @@ class EvaluationReportTest {
     assertThat(evaluate("echo 'not signed in' >&2; exit 1")).isNotZero();
 
     assertThat(Files.readString(written("summary.md")))
-        .contains("| placeholder | defined-value | 0% | 0% to 56% | 0 | 0 | 3 |")
+        .contains("| placeholder | defined-value | 0/3 | 0 | 3 |")
         .contains("not signed in");
   }
 

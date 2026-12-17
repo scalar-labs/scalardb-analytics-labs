@@ -8,12 +8,14 @@ import static com.scalar.db.analytics.labs.semantic.CaseInput.column;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.scalar.db.analytics.labs.semantic.evaluation.CaseDescription;
 import com.scalar.db.analytics.labs.semantic.model.BuildTask;
 import com.scalar.db.analytics.labs.semantic.policy.PolicyEvaluationModel;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -68,98 +70,144 @@ final class EcPosInput {
 
   private EcPosInput() {}
 
-  /** Both sources' data in an in-memory DuckDB, under the names the table metadata gives. */
+  /** Both sources' data, under the names the table metadata gives. */
+  private static final List<String> DATA =
+      List.of(
+          "ATTACH ':memory:' AS shop",
+          "CREATE SCHEMA shop.public",
+          "CREATE TABLE "
+              + CUSTOMERS
+              + " (customer_id INT, email VARCHAR, name VARCHAR,"
+              + " registered_on DATE)",
+          "INSERT INTO "
+              + CUSTOMERS
+              + " VALUES"
+              + " (1, 'sato@example.com', '佐藤 花子', DATE '2026-04-02'),"
+              + " (2, 'ito@example.com', '伊藤 健', DATE '2026-06-15'),"
+              + " (3, 'kato@example.com', '加藤 誠', DATE '2026-09-30'),"
+              + " (4, 'suzuki@example.com', '鈴木 一郎', DATE '2026-10-05')",
+          "CREATE TABLE "
+              + ORDERS
+              + " (order_id INT, customer_id INT, total_amount INT,"
+              + " ordered_at TIMESTAMP)",
+          "INSERT INTO "
+              + ORDERS
+              + " VALUES"
+              + " (1001, 1, 4400, TIMESTAMP '2026-11-01 10:12:00'),"
+              + " (1002, 1, 1320, TIMESTAMP '2026-11-01 21:40:00'),"
+              + " (1003, 2, 3850, TIMESTAMP '2026-11-02 08:05:00'),"
+              + " (1004, 4, 9900, TIMESTAMP '2026-11-02 19:30:00')",
+          "ATTACH ':memory:' AS pos",
+          "CREATE SCHEMA pos.public",
+          "CREATE TABLE "
+              + MEMBERS
+              + " (member_id INT, email VARCHAR, name VARCHAR,"
+              + " joined_on DATE)",
+          "INSERT INTO "
+              + MEMBERS
+              + " VALUES"
+              + " (5001, 'SATO@example.com', '佐藤 花子', DATE '2025-12-01'),"
+              + " (5002, 'Ito@Example.com', '伊藤 健', DATE '2026-01-20'),"
+              + " (5003, 'tanaka@example.com', '田中 美咲', DATE '2026-03-11')",
+          "CREATE TABLE "
+              + STORE_SALES
+              + " (sale_id INT, member_id INT, amount INT,"
+              + " sold_at TIMESTAMP)",
+          "INSERT INTO "
+              + STORE_SALES
+              + " VALUES"
+              + " (9001, 5001, 5000, TIMESTAMP '2026-11-01 12:00:00'),"
+              + " (9002, 5003, 800, TIMESTAMP '2026-11-01 15:30:00'),"
+              + " (9003, NULL, 1200, TIMESTAMP '2026-11-02 11:10:00')");
+
+  /** Both sources' data in an in-memory DuckDB. */
   static DuckDbConstructionSql data() {
-    return new DuckDbConstructionSql(1000)
-        .run(
-            "ATTACH ':memory:' AS shop",
-            "CREATE SCHEMA shop.public",
-            "CREATE TABLE "
-                + CUSTOMERS
-                + " (customer_id INT, email VARCHAR, name VARCHAR,"
-                + " registered_on DATE)",
-            "INSERT INTO "
-                + CUSTOMERS
-                + " VALUES"
-                + " (1, 'sato@example.com', '佐藤 花子', DATE '2026-04-02'),"
-                + " (2, 'ito@example.com', '伊藤 健', DATE '2026-06-15'),"
-                + " (3, 'kato@example.com', '加藤 誠', DATE '2026-09-30'),"
-                + " (4, 'suzuki@example.com', '鈴木 一郎', DATE '2026-10-05')",
-            "CREATE TABLE "
-                + ORDERS
-                + " (order_id INT, customer_id INT, total_amount INT,"
-                + " ordered_at TIMESTAMP)",
-            "INSERT INTO "
-                + ORDERS
-                + " VALUES"
-                + " (1001, 1, 4400, TIMESTAMP '2026-11-01 10:12:00'),"
-                + " (1002, 1, 1320, TIMESTAMP '2026-11-01 21:40:00'),"
-                + " (1003, 2, 3850, TIMESTAMP '2026-11-02 08:05:00'),"
-                + " (1004, 4, 9900, TIMESTAMP '2026-11-02 19:30:00')",
-            "ATTACH ':memory:' AS pos",
-            "CREATE SCHEMA pos.public",
-            "CREATE TABLE "
-                + MEMBERS
-                + " (member_id INT, email VARCHAR, name VARCHAR,"
-                + " joined_on DATE)",
-            "INSERT INTO "
-                + MEMBERS
-                + " VALUES"
-                + " (5001, 'SATO@example.com', '佐藤 花子', DATE '2025-12-01'),"
-                + " (5002, 'Ito@Example.com', '伊藤 健', DATE '2026-01-20'),"
-                + " (5003, 'tanaka@example.com', '田中 美咲', DATE '2026-03-11')",
-            "CREATE TABLE "
-                + STORE_SALES
-                + " (sale_id INT, member_id INT, amount INT,"
-                + " sold_at TIMESTAMP)",
-            "INSERT INTO "
-                + STORE_SALES
-                + " VALUES"
-                + " (9001, 5001, 5000, TIMESTAMP '2026-11-01 12:00:00'),"
-                + " (9002, 5003, 800, TIMESTAMP '2026-11-01 15:30:00'),"
-                + " (9003, NULL, 1200, TIMESTAMP '2026-11-02 11:10:00')");
+    return new DuckDbConstructionSql(1000).run(DATA.toArray(String[]::new));
   }
+
+  private static final List<CaseInput.Table> SHOP =
+      List.of(
+          new CaseInput.Table(
+              CUSTOMERS,
+              "会員登録した EC の顧客",
+              "customer_id",
+              column("customer_id", "int", false),
+              column("email", "text", false),
+              column("name", "text", false),
+              column("registered_on", "date", false)),
+          new CaseInput.Table(
+              ORDERS,
+              "EC の注文",
+              "order_id",
+              column("order_id", "int", false),
+              column("customer_id", "int", false),
+              column("total_amount", "int", false),
+              column("ordered_at", "timestamp", false)));
 
   static void registerShop(Scenario s) {
-    CaseInput.register(
-        s,
-        CUSTOMERS,
-        "会員登録した EC の顧客",
-        "customer_id",
-        column("customer_id", "int", false),
-        column("email", "text", false),
-        column("name", "text", false),
-        column("registered_on", "date", false));
-    CaseInput.register(
-        s,
-        ORDERS,
-        "EC の注文",
-        "order_id",
-        column("order_id", "int", false),
-        column("customer_id", "int", false),
-        column("total_amount", "int", false),
-        column("ordered_at", "timestamp", false));
+    SHOP.forEach(table -> table.register(s));
   }
 
+  private static final List<CaseInput.Table> POS =
+      List.of(
+          new CaseInput.Table(
+              MEMBERS,
+              "店舗のポイント会員",
+              "member_id",
+              column("member_id", "int", false),
+              column("email", "text", false),
+              column("name", "text", false),
+              column("joined_on", "date", false)),
+          new CaseInput.Table(
+              STORE_SALES,
+              "店舗の売上",
+              "sale_id",
+              column("sale_id", "int", false),
+              column("member_id", "int", true),
+              column("amount", "int", false),
+              column("sold_at", "timestamp", false)));
+
   static void registerPos(Scenario s) {
-    CaseInput.register(
-        s,
-        MEMBERS,
-        "店舗のポイント会員",
-        "member_id",
-        column("member_id", "int", false),
-        column("email", "text", false),
-        column("name", "text", false),
-        column("joined_on", "date", false));
-    CaseInput.register(
-        s,
-        STORE_SALES,
-        "店舗の売上",
-        "sale_id",
-        column("sale_id", "int", false),
-        column("member_id", "int", true),
-        column("amount", "int", false),
-        column("sold_at", "timestamp", false));
+    POS.forEach(table -> table.register(s));
+  }
+
+  /** The input as the report shows it: the tables, their data, and the glossary. */
+  static List<CaseDescription.Input> inputs() {
+    var tables = new ArrayList<>(SHOP);
+    tables.addAll(POS);
+    return List.of(
+        new CaseDescription.Input("Tables (EC first, then POS)", CaseInput.describe(tables)),
+        new CaseDescription.Input("Data", String.join(";\n", DATA) + ";"),
+        new CaseDescription.Input("glossary.md", GLOSSARY));
+  }
+
+  /** The Generators a case takes as given, of those this input scripts, and the rest. */
+  static List<CaseDescription.Premise> premises(Set<String> given) {
+    var premises = new ArrayList<CaseDescription.Premise>();
+    if (given.contains(ROW)) {
+      premises.add(
+          new CaseDescription.Premise(
+              ROW, "a script answers each table's row kind; the policy evaluation adopts it"));
+    }
+    if (given.contains(FIELD)) {
+      premises.add(
+          new CaseDescription.Premise(
+              FIELD,
+              "a script answers each column's meaning and value kind; the policy evaluation"
+                  + " adopts them"));
+    }
+    if (given.contains(CONCEPT)) {
+      premises.add(
+          new CaseDescription.Premise(
+              CONCEPT,
+              "a script answers one customer concept for customers, members, and every column"
+                  + " that identifies them, numbers and e-mail addresses alike; the policy"
+                  + " evaluation adopts them"));
+    }
+    premises.add(
+        new CaseDescription.Premise(
+            "other model-backed Generators", "answer that they propose nothing"));
+    return premises;
   }
 
   /**

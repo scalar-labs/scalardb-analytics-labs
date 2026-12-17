@@ -43,8 +43,7 @@ class GeneratorCasesTest {
     try (var runs = Files.list(directory.resolve("generator"))) {
       var summary = Files.readString(runs.findFirst().orElseThrow().resolve("summary.md"));
       assertThat(summary)
-          .contains(
-              "| ec-orders-meaning | field-meaning-run-completes | 0% | 0% to 79% | 0 | 0 | 1 |");
+          .contains("| ec-orders-meaning | field-meaning-run-completes | 0/1 | 0 | 1 |");
       return summary;
     }
   }

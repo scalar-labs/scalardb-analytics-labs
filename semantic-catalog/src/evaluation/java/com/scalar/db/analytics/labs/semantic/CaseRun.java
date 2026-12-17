@@ -37,6 +37,12 @@ record CaseRun(
     }
   }
 
+  /** A URN of the run's domain without the prefix they all share, as a report names it. */
+  String name(String urn) {
+    var prefix = "urn:scalardb:analytics:" + scenario.domain + ":";
+    return urn.startsWith(prefix) ? urn.substring(prefix.length()) : urn;
+  }
+
   String urn(Element element) {
     return EcPosSample.element(scenario, element.kind(), element.identifier());
   }

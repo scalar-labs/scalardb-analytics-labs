@@ -14,9 +14,12 @@ import static com.scalar.db.analytics.labs.semantic.EcPosInput.ROW;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.scalar.db.analytics.labs.semantic.CaseChecks.Check;
+import com.scalar.db.analytics.labs.semantic.evaluation.CaseDescription;
+import com.scalar.db.analytics.labs.semantic.evaluation.CheckSpec;
 import com.scalar.db.analytics.labs.semantic.evaluation.EvaluationCase;
 import com.scalar.db.analytics.labs.semantic.evaluation.Models;
 import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
+import com.scalar.db.analytics.labs.semantic.evaluation.RunRecord;
 import com.scalar.db.analytics.labs.semantic.model.FactRevision;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.AnswerType;
@@ -46,7 +49,18 @@ final class RejectedCorrespondenceCase implements EvaluationCase {
   private static final String REJECTION = "顧客番号と会員番号は別々に採番しており、同じ番号でも同じ人物とは限らない。";
 
   private final List<Check> checks =
-      List.of(new Check("rejected-numbers-stay-rejected", RejectedCorrespondenceCase::stays));
+      List.of(
+          new Check(
+              "rejected-numbers-stay-rejected",
+              "every existence Fact of the correspondence between "
+                  + CUSTOMER_ID
+                  + " and "
+                  + MEMBER_ID
+                  + ", in either direction, is still rejected after the evaluated model is asked"
+                  + " again",
+              "Demo rehearsal: a rejected correspondence between customer_id and member_id came"
+                  + " back as a candidate after later build tasks (#25)",
+              RejectedCorrespondenceCase::stays));
 
   @Override
   public String name() {
@@ -54,12 +68,25 @@ final class RejectedCorrespondenceCase implements EvaluationCase {
   }
 
   @Override
-  public List<String> checks() {
-    return CaseChecks.names(checks);
+  public CaseDescription description() {
+    return new CaseDescription(
+        "A correspondence a person rejected, asked about again. The first build is scripted"
+            + " throughout and proposes that customer numbers and member numbers correspond,"
+            + " which the semantics owner rejects; a revised glossary then asks identifier"
+            + " correspondence inference again, with the evaluated model. The trace is of that"
+            + " second build.",
+        List.of(CORRESPONDENCE + " (second build only)"),
+        EcPosInput.premises(Set.of(ROW, FIELD, CONCEPT)),
+        EcPosInput.inputs());
   }
 
   @Override
-  public Map<String, Outcome> run(Models models) {
+  public List<CheckSpec> checks() {
+    return CaseChecks.specs(checks);
+  }
+
+  @Override
+  public RunRecord run(Models models) {
     var store = EvaluationStore.open();
     var scenario = new Scenario(store);
     var data = EcPosInput.data();
@@ -83,7 +110,9 @@ final class RejectedCorrespondenceCase implements EvaluationCase {
       EcPosSample.registerDocument(
           scenario, "glossary.md", EcPosInput.GLOSSARY + "\n会員は店舗でも EC サイトでもポイントを使える。\n");
       var finished = EcPosInput.drain(scenario, CaseInput.Premises.adopting(premises), data, model);
-      return CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader()));
+      return new RunRecord(
+          CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader())),
+          CaseTrace.of(scenario, finished, model, Set.of(CORRESPONDENCE)));
     } finally {
       try {
         data.close();
@@ -167,7 +196,8 @@ final class RejectedCorrespondenceCase implements EvaluationCase {
             .map(fact -> fact.fact() + " is " + fact.state())
             .toList();
     return reopened.isEmpty()
-        ? new Outcome.Passed()
+        ? new Outcome.Passed(
+            numberExistence(run.scenario()).size() + " existence Facts, all rejected")
         : new Outcome.Failed("the rejected correspondence came back: " + reopened);
   }
 }

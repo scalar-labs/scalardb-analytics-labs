@@ -156,21 +156,34 @@ number of calls to the evaluated model, not to the reader, and not their price.
 
 **Report.** Each run writes `report.json`, `summary.md`, and `report.html` to a new directory,
 `semantic-catalog/evaluation-reports/generator/<start time>/`, and rewrites
-`semantic-catalog/evaluation-reports/index.html`. The index lists every kept run and shows each
-check's pass rate in the latest 20 runs side by side, so a change of model or prompt can be compared
-with earlier runs. The directory is outside `build/`, so `clean` keeps it, and Git ignores it, so the
-runs are kept only on the machine that made them. Delete a run's directory to drop it; the next run
-rewrites the index without it. Each report names the evaluated model, the reader, and the product
-version, and gives for each check:
+`semantic-catalog/evaluation-reports/index.html`. The directory is outside `build/`, so `clean`
+keeps it, and Git ignores it, so the runs are kept only on the machine that made them. Delete a
+run's directory to drop it; the next run rewrites the index without it. The pages load their
+stylesheet and fonts from a CDN, so without a network they show their content unstyled.
 
-- the pass rate over all runs. A check without an answer, because a model was not reached or its
-  answer was malformed, counts against the rate and is also counted separately from wrong answers.
-- the 95% interval (Wilson) of that rate, the rates the runs are consistent with. It is wide for few
-  runs: 5 passes out of 5 give 57% to 100%. Raise the repeat count before reading a small difference
-  between two reports as an effect.
+`report.html` shows what happened in the run, copied from `report.json`:
 
-They also give the share of checks passed on average and in the lowest and highest run. A low score
-does not fail the task. The task fails, after writing the report, when no run got a usable answer.
+- The overview gives, for each check, its outcome in every run, one square per run that links to
+  that run, and how many runs it passed. A check without an answer, because a model was not reached
+  or its answer was malformed, does not count as passed and is shown apart from a wrong answer.
+  Below it are the checks that did not pass, each with what the check found.
+- A case's view says what the case evaluates, which Generators it takes as given and how, and its
+  input: tables, data, and documents. Each check states what it expects and where its intended
+  answer can be read from.
+- One tab per run shows each check's outcome and what it found; every call to the model, with its
+  input and answer, scripted answers to the Generators taken as given collapsed; what the reader was
+  asked and replied; the Facts in the run's domain, with what supports each and every decision on
+  it, the evaluated Generators' Facts first; and the build tasks with their missing input.
+
+Counts are shown rather than rates: with a few runs of each case, how many passed is all the runs
+can say. `report.json` also gives each check's pass rate with its 95% interval (Wilson), which is
+wide for few runs: 5 passes out of 5 give 57% to 100%. Raise the repeat count before reading a
+difference between two runs as an effect. `index.html` lists every kept run and shows how many
+runs each check passed in the latest 20 runs side by side, so a change of model or prompt can be
+compared with earlier runs.
+
+A low score does not fail the task. The task fails, after writing the report, when no run got a
+usable answer.
 
 ## Versions
 

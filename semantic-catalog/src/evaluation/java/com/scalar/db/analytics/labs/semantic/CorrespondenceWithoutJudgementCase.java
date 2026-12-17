@@ -15,9 +15,12 @@ import static com.scalar.db.analytics.labs.semantic.EcPosInput.ROW;
 
 import com.scalar.db.analytics.labs.semantic.CaseChecks.Check;
 import com.scalar.db.analytics.labs.semantic.CaseRun.Element;
+import com.scalar.db.analytics.labs.semantic.evaluation.CaseDescription;
+import com.scalar.db.analytics.labs.semantic.evaluation.CheckSpec;
 import com.scalar.db.analytics.labs.semantic.evaluation.EvaluationCase;
 import com.scalar.db.analytics.labs.semantic.evaluation.Models;
 import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
+import com.scalar.db.analytics.labs.semantic.evaluation.RunRecord;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
 import java.sql.SQLException;
 import java.util.List;
@@ -38,6 +41,14 @@ final class CorrespondenceWithoutJudgementCase implements EvaluationCase {
       List.of(
           new Check(
               "email-correspondence-without-judgement",
+              "with every candidate adopted, a correspondence between "
+                  + CUSTOMER_EMAIL
+                  + " and "
+                  + MEMBER_EMAIL
+                  + " is proposed",
+              "Demo rehearsal: without judgement, members became a concept apart from customers"
+                  + " and the e-mail correspondence was not proposed (#15). The glossary: "
+                  + EcPosInput.SAME_PERSON,
               CorrespondenceWithoutJudgementCase::emailCorrespondence));
 
   @Override
@@ -46,12 +57,24 @@ final class CorrespondenceWithoutJudgementCase implements EvaluationCase {
   }
 
   @Override
-  public List<String> checks() {
-    return CaseChecks.names(checks);
+  public CaseDescription description() {
+    return new CaseDescription(
+        "Concept inference and identifier correspondence inference together on the EC and POS"
+            + " sources, with every candidate adopted, as no person judges anything. Whether"
+            + " customers and members end up as one concept or as two linked as the same object,"
+            + " the e-mail correspondence the glossary states should come out.",
+        List.of(CONCEPT, CORRESPONDENCE),
+        EcPosInput.premises(Set.of(ROW, FIELD)),
+        EcPosInput.inputs());
   }
 
   @Override
-  public Map<String, Outcome> run(Models models) {
+  public List<CheckSpec> checks() {
+    return CaseChecks.specs(checks);
+  }
+
+  @Override
+  public RunRecord run(Models models) {
     var store = EvaluationStore.open();
     var scenario = new Scenario(store);
     var data = EcPosInput.data();
@@ -62,7 +85,9 @@ final class CorrespondenceWithoutJudgementCase implements EvaluationCase {
               Set.of(CONCEPT, CORRESPONDENCE),
               Map.of(ROW, EcPosInput.rowMeanings(), FIELD, EcPosInput.fieldMeanings()));
       var finished = EcPosInput.build(scenario, CaseInput.Premises.adoptingAll(), data, model);
-      return CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader()));
+      return new RunRecord(
+          CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader())),
+          CaseTrace.of(scenario, finished, model, Set.of(CONCEPT, CORRESPONDENCE)));
     } finally {
       try {
         data.close();
@@ -77,8 +102,10 @@ final class CorrespondenceWithoutJudgementCase implements EvaluationCase {
     if (conceptFailure.isPresent()) {
       return run.failed(CONCEPT, conceptFailure.get());
     }
-    if (CorrespondenceInferenceCase.emailExistence(run).isPresent()) {
-      return new Outcome.Passed();
+    var found = CorrespondenceInferenceCase.emailExistence(run);
+    if (found.isPresent()) {
+      return new Outcome.Passed(
+          "proposed as " + run.name(found.get().edge()) + "; concepts: " + concepts(run));
     }
     if (run.ran(CORRESPONDENCE)) {
       var failure = run.failure(CORRESPONDENCE);
@@ -117,7 +144,7 @@ final class CorrespondenceWithoutJudgementCase implements EvaluationCase {
 
   private static List<String> conceptOf(CaseRun run, Element element, String predicate) {
     return run.facts(element, predicate).stream()
-        .map(fact -> fact.value().asText() + " (" + fact.state() + ")")
+        .map(fact -> run.name(fact.value().asText()) + " (" + fact.state() + ")")
         .toList();
   }
 }

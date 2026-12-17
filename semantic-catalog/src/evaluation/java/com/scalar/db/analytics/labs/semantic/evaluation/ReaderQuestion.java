@@ -40,6 +40,18 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
     Objects.checkIndex(correct, choices.size());
   }
 
+  /** What the check expects: the reader's correct answer to the question. */
+  public String expected() {
+    return "a reader given only the value answers \""
+        + question
+        + "\" with "
+        + letter(correct)
+        + ") "
+        + choices.get(correct)
+        + ", among "
+        + String.join(" / ", choices);
+  }
+
   /** Asks the reader, given only the statement. */
   public Outcome ask(LanguageModel reader, String statement) {
     var input = new StringBuilder("Statement: ").append(statement).append("\n\n");
@@ -65,7 +77,16 @@ public record ReaderQuestion(String question, List<String> choices, int correct)
       return new Outcome.NoAnswer("the reader did not reply with one choice: \"" + answer + "\"");
     }
     if (chosen.equals(letter(correct))) {
-      return new Outcome.Passed();
+      return new Outcome.Passed(
+          "a reader given \""
+              + statement
+              + "\" answered "
+              + chosen
+              + ") "
+              + choices.get(correct)
+              + " to \""
+              + question
+              + "\"");
     }
     return new Outcome.Failed(
         "a reader given \""

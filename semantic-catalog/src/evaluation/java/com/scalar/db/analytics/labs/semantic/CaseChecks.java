@@ -6,6 +6,7 @@ package com.scalar.db.analytics.labs.semantic;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.scalar.db.analytics.labs.semantic.CaseRun.Element;
+import com.scalar.db.analytics.labs.semantic.evaluation.CheckSpec;
 import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
 import com.scalar.db.analytics.labs.semantic.evaluation.ReaderQuestion;
 import com.scalar.db.analytics.labs.semantic.model.FactRevision;
@@ -20,11 +21,20 @@ import java.util.stream.Collectors;
 final class CaseChecks {
   private CaseChecks() {}
 
-  /** One check on what a run recorded. */
-  record Check(String name, Function<CaseRun, Outcome> evaluate) {}
+  /**
+   * One check on what a run recorded.
+   *
+   * @param expected what the check requires of what was proposed
+   * @param source where the intended answer can be read from
+   */
+  record Check(String name, String expected, String source, Function<CaseRun, Outcome> evaluate) {
+    CheckSpec spec() {
+      return new CheckSpec(name, expected, source);
+    }
+  }
 
-  static List<String> names(List<Check> checks) {
-    return checks.stream().map(Check::name).toList();
+  static List<CheckSpec> specs(List<Check> checks) {
+    return checks.stream().map(Check::spec).toList();
   }
 
   static Map<String, Outcome> evaluate(List<Check> checks, CaseRun run) {
@@ -35,10 +45,21 @@ final class CaseChecks {
 
   /** Every value proposed at the Fact Address is one of the allowed values. */
   static Check allowed(
-      String name, String generator, Element element, String predicate, String... allowed) {
+      String name,
+      String source,
+      String generator,
+      Element element,
+      String predicate,
+      String... allowed) {
     var values = Set.of(allowed);
     return new Check(
         name,
+        predicate
+            + " of "
+            + element.identifier()
+            + " is proposed, and "
+            + (allowed.length == 1 ? "is " + allowed[0] : "is one of " + List.of(allowed)),
+        source,
         run ->
             run.proposed(generator, element, predicate)
                 .map(
@@ -49,7 +70,13 @@ final class CaseChecks {
                               .filter(value -> !values.contains(value))
                               .toList();
                       return outside.isEmpty()
-                          ? (Outcome) new Outcome.Passed()
+                          ? (Outcome)
+                              new Outcome.Passed(
+                                  predicate
+                                      + " of "
+                                      + element.identifier()
+                                      + " is "
+                                      + facts.stream().map(fact -> text(fact.value())).toList())
                           : new Outcome.Failed(
                               predicate
                                   + " of "
@@ -64,9 +91,16 @@ final class CaseChecks {
 
   /** A reader given only the proposed value answers a question about the data correctly. */
   static Check read(
-      String name, String generator, Element element, String predicate, ReaderQuestion question) {
+      String name,
+      String source,
+      String generator,
+      Element element,
+      String predicate,
+      ReaderQuestion question) {
     return new Check(
         name,
+        predicate + " of " + element.identifier() + " is proposed, and " + question.expected(),
+        source,
         run ->
             run.proposed(generator, element, predicate)
                 .map(facts -> ask(run, question, predicate, element.identifier(), facts))
@@ -91,16 +125,19 @@ final class CaseChecks {
   }
 
   /** Nothing is proposed at the Fact Address. */
-  static Check absent(String name, String generator, Element element, String predicate) {
+  static Check absent(
+      String name, String source, String generator, Element element, String predicate) {
     return new Check(
         name,
+        "no " + predicate + " of " + element.identifier() + " is proposed",
+        source,
         run -> {
           if (run.failure(generator).isPresent()) {
             return run.missing(generator, element, predicate);
           }
           var facts = run.facts(element, predicate);
           return facts.isEmpty()
-              ? new Outcome.Passed()
+              ? new Outcome.Passed("no " + predicate + " of " + element.identifier())
               : new Outcome.Failed(
                   predicate
                       + " of "

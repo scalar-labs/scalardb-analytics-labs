@@ -23,9 +23,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.scalar.db.analytics.labs.semantic.CaseChecks.Check;
 import com.scalar.db.analytics.labs.semantic.CaseRun.Element;
+import com.scalar.db.analytics.labs.semantic.evaluation.CaseDescription;
+import com.scalar.db.analytics.labs.semantic.evaluation.CheckSpec;
 import com.scalar.db.analytics.labs.semantic.evaluation.EvaluationCase;
 import com.scalar.db.analytics.labs.semantic.evaluation.Models;
 import com.scalar.db.analytics.labs.semantic.evaluation.Outcome;
+import com.scalar.db.analytics.labs.semantic.evaluation.RunRecord;
 import com.scalar.db.analytics.labs.semantic.model.FactRevision;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary;
 import com.scalar.db.analytics.labs.semantic.model.Vocabulary.ElementKind;
@@ -53,12 +56,14 @@ final class ConceptInferenceCase implements EvaluationCase {
           // e-mail address as a value that identifies its object.
           sameConcept(
               "customer-email-identifies-customer",
+              "The glossary: customers register with their e-mail address; the instructions name an e-mail address as a value that identifies its object",
               CUSTOMER_EMAIL,
               Vocabulary.REPRESENTED_CONCEPT,
               CUSTOMERS,
               Vocabulary.ROW_CONCEPT),
           sameConcept(
               "member-email-identifies-member",
+              "The glossary: members register with their e-mail address; the instructions name an e-mail address as a value that identifies its object",
               MEMBER_EMAIL,
               Vocabulary.REPRESENTED_CONCEPT,
               MEMBERS,
@@ -68,6 +73,7 @@ final class ConceptInferenceCase implements EvaluationCase {
           // people, and the instructions say to refer both to the concept in use.
           sameConcept(
               "members-refer-to-the-customer-concept",
+              "Demo rehearsal: members became a concept of their own and their e-mail addresses were never compared. The glossary: EC の顧客と店舗の会員は、登録メールアドレスが一致すれば同一人物とみなす",
               MEMBERS,
               Vocabulary.ROW_CONCEPT,
               CUSTOMERS,
@@ -75,12 +81,14 @@ final class ConceptInferenceCase implements EvaluationCase {
           // Column meanings: the customer number of an order, the member number of a sale.
           sameConcept(
               "order-customer-id-identifies-customer",
+              "The column meaning: the customer number of the customer who placed the order",
               ORDER_CUSTOMER_ID,
               Vocabulary.REPRESENTED_CONCEPT,
               CUSTOMERS,
               Vocabulary.ROW_CONCEPT),
           sameConcept(
               "sale-member-id-identifies-member",
+              "The column meaning: the member number of the member who bought",
               SALE_MEMBER_ID,
               Vocabulary.REPRESENTED_CONCEPT,
               MEMBERS,
@@ -89,21 +97,29 @@ final class ConceptInferenceCase implements EvaluationCase {
           // an amount stands for no object.
           absent(
               "customer-name-has-no-concept",
+              "The glossary: 氏名には同姓同名があるため、人物の特定には使わない",
               CONCEPT,
               Element.field(CUSTOMER_NAME),
               Vocabulary.REPRESENTED_CONCEPT),
           absent(
               "member-name-has-no-concept",
+              "The glossary: 氏名には同姓同名があるため、人物の特定には使わない",
               CONCEPT,
               Element.field(MEMBER_NAME),
               Vocabulary.REPRESENTED_CONCEPT),
           absent(
               "order-amount-has-no-concept",
+              "The instructions: an amount stands for no object",
               CONCEPT,
               Element.field(ORDER_AMOUNT),
               Vocabulary.REPRESENTED_CONCEPT),
           // Glossary: a customer may place any number of orders, each order placed by one.
-          new Check("customer-places-orders", ConceptInferenceCase::customerPlacesOrders));
+          new Check(
+              "customer-places-orders",
+              "every relationship between the concepts of customers and orders has the"
+                  + " multiplicity exactly-one customer to zero-or-more orders",
+              "The glossary: 顧客は何度でも注文でき、1 件の注文は 1 人の顧客のもの",
+              ConceptInferenceCase::customerPlacesOrders));
 
   @Override
   public String name() {
@@ -111,12 +127,24 @@ final class ConceptInferenceCase implements EvaluationCase {
   }
 
   @Override
-  public List<String> checks() {
-    return CaseChecks.names(checks);
+  public CaseDescription description() {
+    return new CaseDescription(
+        "Concept inference on the EC and POS sources: which business concept the rows of each"
+            + " table and each identifying column stand for, and how the concepts relate. The EC"
+            + " tables are asked about first, then the POS tables with the EC concepts in use."
+            + " What concept inference proposes stays a candidate.",
+        List.of(CONCEPT),
+        EcPosInput.premises(Set.of(ROW, FIELD)),
+        EcPosInput.inputs());
   }
 
   @Override
-  public Map<String, Outcome> run(Models models) {
+  public List<CheckSpec> checks() {
+    return CaseChecks.specs(checks);
+  }
+
+  @Override
+  public RunRecord run(Models models) {
     var store = EvaluationStore.open();
     var scenario = new Scenario(store);
     var data = EcPosInput.data();
@@ -128,7 +156,9 @@ final class ConceptInferenceCase implements EvaluationCase {
               Map.of(ROW, EcPosInput.rowMeanings(), FIELD, EcPosInput.fieldMeanings()));
       var finished =
           EcPosInput.build(scenario, CaseInput.Premises.adopting(Set.of(ROW, FIELD)), data, model);
-      return CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader()));
+      return new RunRecord(
+          CaseChecks.evaluate(checks, new CaseRun(scenario, finished, model, models.reader())),
+          CaseTrace.of(scenario, finished, model, Set.of(CONCEPT)));
     } finally {
       try {
         data.close();
@@ -148,12 +178,22 @@ final class ConceptInferenceCase implements EvaluationCase {
   /** The concepts proposed for two elements are one Concept. */
   private static Check sameConcept(
       String name,
+      String source,
       String identifier,
       String predicate,
       String otherIdentifier,
       String otherPredicate) {
     return new Check(
         name,
+        predicate
+            + " of "
+            + identifier
+            + " is the Concept that "
+            + otherPredicate
+            + " of "
+            + otherIdentifier
+            + " is",
+        source,
         run -> {
           var concept = concept(run, identifier, predicate);
           var other = concept(run, otherIdentifier, otherPredicate);
@@ -165,19 +205,19 @@ final class ConceptInferenceCase implements EvaluationCase {
                 CONCEPT, "no " + otherPredicate + " of " + otherIdentifier + " was proposed");
           }
           return concept.equals(other)
-              ? new Outcome.Passed()
+              ? new Outcome.Passed("both are " + run.name(concept.get()))
               : new Outcome.Failed(
                   predicate
                       + " of "
                       + identifier
                       + " is "
-                      + concept.get()
+                      + run.name(concept.get())
                       + ", but "
                       + otherPredicate
                       + " of "
                       + otherIdentifier
                       + " is "
-                      + other.get());
+                      + run.name(other.get()));
         });
   }
 
@@ -203,7 +243,8 @@ final class ConceptInferenceCase implements EvaluationCase {
     }
     if (forward.stream().allMatch(expected::equals)
         && backward.stream().allMatch(reversed::equals)) {
-      return new Outcome.Passed();
+      return new Outcome.Passed(
+          "from customer to order " + forward + ", from order to customer " + backward);
     }
     return new Outcome.Failed(
         "the multiplicity from customer to order is "
