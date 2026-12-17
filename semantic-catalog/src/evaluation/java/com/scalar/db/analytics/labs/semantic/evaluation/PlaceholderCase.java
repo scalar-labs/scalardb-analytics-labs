@@ -85,7 +85,7 @@ final class PlaceholderCase implements EvaluationCase {
       LanguageModel model, String question, String expected, ArrayNode calls) {
     var input = DEFINITION + "Question: " + question;
     var call = calls.addObject().put("generator", "placeholder").put("route", "evaluated");
-    call.put("input", input);
+    call.put("instructions", INSTRUCTIONS).put("input", input).set("answerSchema", SCHEMA);
     var reply = model.complete(INSTRUCTIONS, input, SCHEMA);
     call.put("answer", reply);
     var answer = word(reply);

@@ -12,8 +12,10 @@ import com.scalar.db.analytics.labs.semantic.model.Check;
 import com.scalar.db.analytics.labs.semantic.model.ElementIdentity;
 import com.scalar.db.analytics.labs.semantic.model.LogRecord;
 import com.scalar.db.analytics.labs.semantic.model.Ref;
+import com.scalar.db.analytics.labs.semantic.model.Urns;
 import com.scalar.db.analytics.labs.semantic.storage.JdbcStore;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -112,6 +114,8 @@ final class CaseTrace {
     var elements = new LinkedHashMap<String, String>();
     var addresses = new LinkedHashMap<String, String[]>();
     var facts = new LinkedHashMap<String, FactEntry>();
+    // What each decision recorded said, by its log record, for a rejection that follows one.
+    var events = new HashMap<String, String>();
     for (var positioned : records) {
       switch (positioned.record()) {
         case LogRecord.Element element when element.urn() != null ->
@@ -141,20 +145,49 @@ final class CaseTrace {
           }
         }
         case LogRecord.EvaluatePolicy policy -> {
+          var text = "policy: " + name(policy.result()) + ": " + policy.reason();
+          events.put(Urns.logRecord(s.domain, positioned.position()), text);
           var entry = facts.get(urn(policy.fact()));
           if (entry != null) {
-            entry.decisions.add(
-                "policy: "
-                    + policy.result().name().toLowerCase(Locale.ROOT)
-                    + ": "
-                    + policy.reason());
+            entry.decisions.add(text);
           }
         }
         case LogRecord.Answer answer -> {
+          var text =
+              answer.decidedBy() + ": " + name(answer.answerType()) + ": " + answer.wording();
+          events.put(Urns.logRecord(s.domain, positioned.position()), text);
           var entry = facts.get(urn(answer.fact()));
           if (entry != null) {
+            entry.decisions.add(text);
+          }
+        }
+        case LogRecord.Confirm confirm -> {
+          var entry = facts.get(urn(confirm.fact()));
+          if (entry != null) {
+            entry.decisions.add("confirmed by " + name(confirm.path()));
+          }
+        }
+        case LogRecord.Reject reject -> {
+          var entry = facts.get(urn(reject.fact()));
+          if (entry != null) {
+            entry.decisions.add("rejected: " + basis(s, reject.basis(), events));
+          }
+        }
+        case LogRecord.Retire retire -> {
+          var entry = facts.get(urn(retire.fact()));
+          if (entry != null) {
+            entry.decisions.add("retired: " + basis(s, retire.basis(), events));
+          }
+        }
+        case LogRecord.ProposeRetire proposal -> {
+          var entry = facts.get(urn(proposal.fact()));
+          if (entry != null) {
+            var generator = proposal.provenance().path("generator").asText();
             entry.decisions.add(
-                answer.decidedBy() + ": " + name(answer.answerType()) + ": " + answer.wording());
+                "retirement proposed by " + generator + ": " + name(proposal.reason()));
+            for (var check : proposal.checks()) {
+              entry.checks.add("against it: " + check(generator, check));
+            }
           }
         }
         default -> {}
@@ -175,6 +208,16 @@ final class CaseTrace {
       result.add(entry.node);
     }
     return result;
+  }
+
+  /** Why a Fact was rejected or retired: a decision on it, or a premise that went away. */
+  private static String basis(Scenario s, LogRecord.Basis basis, Map<String, String> events) {
+    return switch (basis) {
+      case LogRecord.Basis.Event event ->
+          events.getOrDefault(urn(event.logRecord()), shortened(s, urn(event.logRecord())));
+      case LogRecord.Basis.Cascade cascade ->
+          "its premise " + shortened(s, urn(cascade.fact())) + " was rejected or retired";
+    };
   }
 
   /** An enum constant as the catalog's vocabulary writes it, such as machine-judgement. */

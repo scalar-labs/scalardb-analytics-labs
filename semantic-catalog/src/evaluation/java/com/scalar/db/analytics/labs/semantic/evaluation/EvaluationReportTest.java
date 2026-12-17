@@ -78,6 +78,29 @@ class EvaluationReportTest {
   }
 
   @Test
+  void aRunThatFailsPartWayKeepsWhatReachedTheModel() throws IOException {
+    // Answers the first call ever made, and fails every one after it, so no run ends with an
+    // answer and the task fails after writing the report.
+    var answered = directory.resolve("answered");
+    assertThat(
+            evaluate(
+                "cat > /dev/null; if [ -e '"
+                    + answered
+                    + "' ]; then echo 'quota exceeded' >&2; exit 1; fi; touch '"
+                    + answered
+                    + "'; echo shipped"))
+        .isNotZero();
+
+    var page = Files.readString(written("report.html"));
+    // The first run asked twice before failing: both requests, the answer, and the failure.
+    assertThat(page)
+        .contains("unknown: the case failed before recording it")
+        .contains("Answer the question from the definition alone")
+        .contains("shipped")
+        .contains("quota exceeded");
+  }
+
+  @Test
   void theIndexListsTheLatestRunFirstWhateverTheLengthOfItsStartTime() {
     var report = JsonMapper.builder().build().createObjectNode();
     report.put("evaluation", "generator");

@@ -37,7 +37,8 @@ final class Evaluation {
       var runs = new ArrayList<RunResult>();
       for (var run = 1; run <= repeat; run++) {
         var reader = new RecordingModel(models.reader());
-        var ran = runOnce(evaluationCase, new Models(counting, reader), reader);
+        var evaluated = new RecordingModel(counting);
+        var ran = runOnce(evaluationCase, new Models(evaluated, reader), evaluated, reader);
         for (var check : checks) {
           Objects.requireNonNull(
               ran.outcomes().get(check.name()), () -> "No outcome for the check " + check.name());
@@ -56,7 +57,10 @@ final class Evaluation {
   }
 
   private static RunResult runOnce(
-      EvaluationCase evaluationCase, Models models, RecordingModel reader) {
+      EvaluationCase evaluationCase,
+      Models models,
+      RecordingModel evaluated,
+      RecordingModel reader) {
     try {
       var ran = evaluationCase.run(models);
       return new RunResult(ran.outcomes(), ran.trace(), reader.exchanges(), null);
@@ -65,7 +69,26 @@ final class Evaluation {
       Map<String, Outcome> outcomes =
           evaluationCase.checks().stream()
               .collect(Collectors.toMap(CheckSpec::name, check -> new Outcome.NoAnswer(reason)));
-      return new RunResult(outcomes, JSON.objectNode(), reader.exchanges(), reason);
+      // The case's own trace is lost with it; what reached the evaluated model is kept.
+      var trace = JSON.objectNode();
+      var calls = trace.putArray("modelCalls");
+      for (var exchange : evaluated.exchanges()) {
+        var call =
+            calls
+                .addObject()
+                .put("generator", "unknown: the case failed before recording it")
+                .put("route", "evaluated")
+                .put("instructions", exchange.instructions())
+                .put("input", exchange.input());
+        call.set("answerSchema", exchange.answerSchema());
+        if (exchange.answer() != null) {
+          call.put("answer", exchange.answer());
+        }
+        if (exchange.error() != null) {
+          call.put("error", exchange.error());
+        }
+      }
+      return new RunResult(outcomes, trace, reader.exchanges(), reason);
     }
   }
 
@@ -133,7 +156,12 @@ final class Evaluation {
    * @param answer the answer; absent when the call failed
    * @param error why the call failed; absent when it answered
    */
-  record Exchange(String input, @Nullable String answer, @Nullable String error) {}
+  record Exchange(
+      String instructions,
+      String input,
+      JsonNode answerSchema,
+      @Nullable String answer,
+      @Nullable String error) {}
 
   /** One check's outcomes, one per run in run order. */
   record CheckResult(String caseName, String check, List<Outcome> outcomes) {
@@ -181,12 +209,14 @@ final class Evaluation {
       try {
         var answer = model.complete(instructions, input, answerSchema);
         synchronized (this) {
-          exchanges.add(new Exchange(input, answer, null));
+          exchanges.add(new Exchange(instructions, input, answerSchema, answer, null));
         }
         return answer;
       } catch (RuntimeException e) {
         synchronized (this) {
-          exchanges.add(new Exchange(input, null, String.valueOf(e.getMessage())));
+          exchanges.add(
+              new Exchange(
+                  instructions, input, answerSchema, null, String.valueOf(e.getMessage())));
         }
         throw e;
       }

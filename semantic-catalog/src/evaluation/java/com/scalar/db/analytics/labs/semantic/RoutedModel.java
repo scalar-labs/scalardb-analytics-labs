@@ -92,7 +92,8 @@ final class RoutedModel implements LanguageModel {
 
   /**
    * Every call to the evaluated model and to a script, in the order they were made, with the
-   * Generator, the input, and the answer or the error.
+   * Generator, the whole request (instructions, input, and answer schema), and the answer or the
+   * error.
    */
   ArrayNode calls() {
     synchronized (calls) {
@@ -100,9 +101,18 @@ final class RoutedModel implements LanguageModel {
     }
   }
 
-  private ObjectNode record(String generator, String route, String input) {
+  private ObjectNode record(
+      String generator, String route, String instructions, String input, JsonNode answerSchema) {
     synchronized (calls) {
-      return calls.addObject().put("generator", generator).put("route", route).put("input", input);
+      var call =
+          calls
+              .addObject()
+              .put("generator", generator)
+              .put("route", route)
+              .put("instructions", instructions)
+              .put("input", input);
+      call.set("answerSchema", answerSchema);
+      return call;
     }
   }
 
@@ -115,7 +125,7 @@ final class RoutedModel implements LanguageModel {
   public String complete(String instructions, String input, JsonNode answerSchema) {
     var generator = routed.get(instructions);
     if (generator != null) {
-      var call = record(generator, "evaluated", input);
+      var call = record(generator, "evaluated", instructions, input, answerSchema);
       String answer;
       try {
         answer = evaluated.complete(instructions, input, answerSchema);
@@ -142,7 +152,13 @@ final class RoutedModel implements LanguageModel {
       } catch (JsonProcessingException e) {
         throw new IllegalStateException("A Generator's input is not JSON", e);
       }
-      var call = record(Objects.requireNonNull(scriptedNames.get(instructions)), "scripted", input);
+      var call =
+          record(
+              Objects.requireNonNull(scriptedNames.get(instructions)),
+              "scripted",
+              instructions,
+              input,
+              answerSchema);
       synchronized (calls) {
         call.put("answer", answer);
       }

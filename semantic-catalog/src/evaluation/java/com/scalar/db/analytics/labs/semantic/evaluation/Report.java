@@ -184,7 +184,12 @@ record Report(
       }
       var readerCalls = runNode.putArray("readerCalls");
       for (var call : run.readerCalls()) {
-        var callNode = readerCalls.addObject().put("input", call.input());
+        var callNode =
+            readerCalls
+                .addObject()
+                .put("instructions", call.instructions())
+                .put("input", call.input());
+        callNode.set("answerSchema", call.answerSchema());
         if (call.answer() != null) {
           callNode.put("answer", call.answer());
         }

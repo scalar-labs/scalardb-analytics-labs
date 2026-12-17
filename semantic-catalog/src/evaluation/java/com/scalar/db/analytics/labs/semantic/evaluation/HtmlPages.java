@@ -54,8 +54,8 @@ final class HtmlPages {
         --canvas: #f5f6f8; --surface: #ffffff; --sidebar: #eceef2; --ink: #1b1e24;
         --muted: #5d6472; --faint: #8a91a0; --line: #dfe2e8; --line-strong: #c9cdd6;
         --accent: #3b4fd8; --accent-soft: #e5e8fb;
-        --pass: #1e8a5a; --pass-soft: #dff3e9; --fail: #cc3348; --fail-soft: #fbe4e7;
-        --none: #b07415; --none-soft: #fbefd9;
+        --pass: #15683f; --pass-soft: #dff3e9; --fail: #a8203a; --fail-soft: #fbe4e7;
+        --none: #7f5209; --none-soft: #fbefd9;
         --sans: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
         --mono: "IBM Plex Mono", ui-monospace, monospace;
         --bar: 3.5rem; --side: 18.5rem;
@@ -225,6 +225,11 @@ final class HtmlPages {
           var panels = group.querySelectorAll(":scope > .tab-panel");
           tabs.forEach(function (tab, index) {
             tab.addEventListener("click", function () {
+              // A run tab names its run in the address, so a link to that run, or to
+              // another, always shows the run it names.
+              if (/^case-[0-9]+-run-[0-9]+$/.test(tab.id) && location.hash !== "#" + tab.id) {
+                history.replaceState(null, "", "#" + tab.id);
+              }
               tabs.forEach(function (other, i) {
                 other.setAttribute("aria-selected", String(i === index));
               });

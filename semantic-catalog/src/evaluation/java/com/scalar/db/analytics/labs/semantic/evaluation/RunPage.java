@@ -476,6 +476,7 @@ final class RunPage {
   }
 
   private void exchange(JsonNode call, boolean answerOpen) {
+    request(call);
     html.append("<details><summary>")
         .append(escape("Input"))
         .append("</summary><pre>")
@@ -497,13 +498,33 @@ final class RunPage {
     }
   }
 
+  /** The parts of a request besides its input: the instructions and the answer schema. */
+  private void request(JsonNode call) {
+    if (call.has("instructions")) {
+      html.append("<details><summary>")
+          .append(escape("Instructions"))
+          .append("</summary><pre>")
+          .append(escape(call.path("instructions").asText()))
+          .append("</pre></details>\n");
+    }
+    if (call.has("answerSchema")) {
+      html.append("<details><summary>")
+          .append(escape("Answer schema"))
+          .append("</summary><pre>")
+          .append(escape(pretty(call.path("answerSchema").toString())))
+          .append("</pre></details>\n");
+    }
+  }
+
   private void readerCalls(JsonNode calls) {
     if (calls.isEmpty()) {
       empty(escape("No check asked the reader."));
       return;
     }
     for (var call : calls) {
-      html.append("<div class=\"surface call\"><pre style=\"margin-top: .75rem\">")
+      html.append("<div class=\"surface call\">");
+      request(call);
+      html.append("<pre style=\"margin-top: .75rem\">")
           .append(escape(call.path("input").asText()))
           .append("</pre>");
       if (call.has("answer")) {
