@@ -26,12 +26,14 @@ import org.jspecify.annotations.Nullable;
 final class BuildWatch {
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final int KEPT_LINES = 200;
+  private static final long STOP_RETRY_MILLIS = 50;
 
   private final InProcessCli.Factory cli;
   private final ArrayDeque<JsonNode> lines = new ArrayDeque<>();
   private long sequence;
   private @Nullable InProcessCli running;
   private @Nullable Integer exitCode;
+  private boolean stopRequested;
 
   BuildWatch(InProcessCli.Factory cli) {
     this.cli = cli;
@@ -51,6 +53,7 @@ final class BuildWatch {
             new PrintStream(OutputStream.nullOutputStream()));
     running = invocation;
     exitCode = null;
+    stopRequested = false;
     Thread.ofVirtual()
         .name("web-ui-build")
         .start(
@@ -68,10 +71,37 @@ final class BuildWatch {
             });
   }
 
-  /** Asks the watching build to stop after its current task. */
+  /**
+   * Asks the watching build to stop after its current task. A build that has not begun watching yet
+   * cannot take the stop, so it is delivered once the build can.
+   */
   synchronized void stop() {
-    if (running != null) {
-      running.cancel();
+    var invocation = running;
+    if (invocation == null || stopRequested) {
+      return;
+    }
+    stopRequested = true;
+    if (!invocation.cancel()) {
+      Thread.ofVirtual().name("web-ui-build-stop").start(() -> deliverStop(invocation));
+    }
+  }
+
+  private void deliverStop(InProcessCli invocation) {
+    while (true) {
+      synchronized (this) {
+        if (running != invocation) {
+          return;
+        }
+      }
+      if (invocation.cancel()) {
+        return;
+      }
+      try {
+        Thread.sleep(STOP_RETRY_MILLIS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return;
+      }
     }
   }
 

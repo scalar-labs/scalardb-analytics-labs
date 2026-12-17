@@ -88,13 +88,17 @@ export function domainOf(root: RootLevel): Domain {
   return { tables, concepts, terms, relationships };
 }
 
-/** The two ends of a correspondence URN, `from` first, as field URNs. */
-export function correspondenceEnds(urn: string): { from: string; to: string } | null {
+/**
+ * The two ends of a correspondence URN, `from` first, each as the URNs of its fields: an end of
+ * several columns joins their identifiers with `+`.
+ */
+export function correspondenceEnds(urn: string): { from: string[]; to: string[] } | null {
   const { kind, name } = urnParts(urn);
   const [from, to] = name.split(",");
   if (!from || !to) return null;
   const prefix = urn.slice(0, urn.length - `${kind}:${name}`.length);
-  return { from: `${prefix}field:${from}`, to: `${prefix}field:${to}` };
+  const fields = (end: string) => end.split("+").map((field) => `${prefix}field:${field}`);
+  return { from: fields(from), to: fields(to) };
 }
 
 /** The two concepts of a concept relationship URN, `from` first, as concept URNs. */

@@ -116,9 +116,6 @@ final class CommandApi {
   Result run(Matched matched, Map<String, List<String>> query, @Nullable JsonNode body) {
     var route = matched.route();
     var arguments = new ArrayList<>(route.command());
-    if (matched.argument() != null) {
-      arguments.add(matched.argument());
-    }
     byte[] input = new byte[0];
     switch (route.input()) {
       case QUERY ->
@@ -131,8 +128,7 @@ final class CommandApi {
                       arguments.add("--" + name);
                     }
                   } else {
-                    arguments.add("--" + name);
-                    arguments.add(value);
+                    arguments.add(valued(name, value));
                   }
                 }
               });
@@ -150,10 +146,14 @@ final class CommandApi {
         if (body == null) {
           throw new IllegalArgumentException("The request needs a JSON body.");
         }
-        arguments.add("--file");
-        arguments.add("-");
+        arguments.add("--file=-");
         input = body.toString().getBytes(StandardCharsets.UTF_8);
       }
+    }
+    if (matched.argument() != null) {
+      // After the end of options, so a path segment that looks like an option stays the argument.
+      arguments.add("--");
+      arguments.add(matched.argument());
     }
     var output = new ByteArrayOutputStream();
     var error = new ByteArrayOutputStream();
@@ -187,11 +187,18 @@ final class CommandApi {
         options(arguments, name, element);
       }
     } else if (value.isTextual() || value.isNumber()) {
-      arguments.add("--" + name);
-      arguments.add(value.asText());
+      arguments.add(valued(name, value.asText()));
     } else if (!value.isNull()) {
       throw new IllegalArgumentException("\"" + name + "\" must be text, a number, or a list.");
     }
+  }
+
+  /**
+   * An option with its value in one argument, so a value that looks like an option, such as {@code
+   * --workspace}, stays the value.
+   */
+  private static String valued(String name, String value) {
+    return "--" + name + "=" + value;
   }
 
   private static Route get(String path, String... command) {

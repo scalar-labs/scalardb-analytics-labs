@@ -25,12 +25,12 @@ public interface AgentAdapter {
      * Sends one message and blocks until the agent's turn ends, passing each event the turn
      * produces to {@code events} as it arrives.
      *
+     * @param cancellation stops this turn; {@code send} then returns a cancelled turn, without
+     *     starting the agent when the stop came first
      * @return how the turn ended and, when it did not complete, why
      */
-    AgentEvent.TurnEnd send(String message, Consumer<AgentEvent> events);
-
-    /** Stops the running turn, if any; {@link #send} then returns a cancelled turn. */
-    void cancel();
+    AgentEvent.TurnEnd send(
+        String message, Consumer<AgentEvent> events, TurnCancellation cancellation);
   }
 
   /** Opens the adapter the settings name. */

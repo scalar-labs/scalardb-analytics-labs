@@ -6,6 +6,7 @@ package com.scalar.db.analytics.labs.application.agent;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.scalar.db.analytics.labs.application.cli.WorkspaceOption;
 import java.nio.file.Path;
 import java.util.List;
@@ -21,8 +22,10 @@ import java.util.function.Consumer;
  * which stays the same across the conversation's turns, so the command can keep its own session. It
  * writes the turn's events as {@code scalardb-analytics/agent-event} JSON lines, each one of {@code
  * {"type": "text", "text": ...}}, {@code {"type": "operation", "id": ..., "tool": ..., "command":
- * ...}}, or {@code {"type": "operation-result", "id": ..., "output": ..., "failed": ...}}; other
- * lines are ignored. Exit code 0 completes the turn; any other fails it with the end of standard
+ * ...}}, or {@code {"type": "operation-result", "id": ..., "output": ..., "failed": ...}}. A line
+ * may carry the envelope's {@code schema}, {@code schemaVersion}, and {@code sequence}, as the Web
+ * UI reads it; the session numbers events itself. Other lines, and events of another schema or
+ * version, are ignored. Exit code 0 completes the turn; any other fails it with the end of standard
  * error as the reason.
  */
 final class CommandAgent implements AgentAdapter {
@@ -45,11 +48,11 @@ final class CommandAgent implements AgentAdapter {
   @Override
   public Conversation start(Path workspace) {
     var conversation = UUID.randomUUID().toString();
-    var turn = new ProcessTurn();
     return new Conversation() {
       @Override
-      public synchronized AgentEvent.TurnEnd send(String message, Consumer<AgentEvent> events) {
-        return turn.run(
+      public synchronized AgentEvent.TurnEnd send(
+          String message, Consumer<AgentEvent> events, TurnCancellation cancellation) {
+        return ProcessTurn.run(
             List.of("sh", "-c", settings.command()),
             workspace,
             Map.of(
@@ -58,6 +61,7 @@ final class CommandAgent implements AgentAdapter {
                 CONVERSATION,
                 conversation),
             message,
+            cancellation,
             line -> read(line, events),
             (exitCode, standardError) ->
                 exitCode == 0
@@ -65,11 +69,6 @@ final class CommandAgent implements AgentAdapter {
                     : standardError.isEmpty()
                         ? "The agent command exited with code " + exitCode
                         : standardError);
-      }
-
-      @Override
-      public void cancel() {
-        turn.cancel();
       }
     };
   }
@@ -79,7 +78,17 @@ final class CommandAgent implements AgentAdapter {
       return;
     }
     try {
-      switch (OBJECT_MAPPER.readValue(line, AgentEvent.class)) {
+      if (!(OBJECT_MAPPER.readTree(line) instanceof ObjectNode event)) {
+        return;
+      }
+      var schema = event.remove("schema");
+      var version = event.remove("schemaVersion");
+      event.remove("sequence");
+      if ((schema != null && !schema.asText().equals(AgentSessions.EVENT_SCHEMA))
+          || (version != null && !version.asText().equals("1"))) {
+        return;
+      }
+      switch (OBJECT_MAPPER.treeToValue(event, AgentEvent.class)) {
         case AgentEvent.Text text -> events.accept(text);
         case AgentEvent.Operation operation -> events.accept(operation);
         case AgentEvent.OperationResult result -> events.accept(result);

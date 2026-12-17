@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The agent sessions of one local workspace process. Each session keeps every event it produced,
@@ -66,7 +67,7 @@ public final class AgentSessions {
 
   /** Stops the session's running turn, if any. */
   public void cancel(String session) {
-    session(session).conversation.cancel();
+    session(session).cancel();
   }
 
   /**
@@ -85,7 +86,7 @@ public final class AgentSessions {
 
   /** Stops every running turn, when the process stops. */
   public void close() {
-    sessions.values().forEach(session -> session.conversation.cancel());
+    sessions.values().forEach(Session::cancel);
   }
 
   private Session session(String id) {
@@ -118,6 +119,8 @@ public final class AgentSessions {
     private final AgentAdapter.Conversation conversation;
     private final List<JsonNode> log = new ArrayList<>();
     private volatile boolean running;
+    // The running turn's, from when the turn is accepted until its end is recorded.
+    private @Nullable TurnCancellation cancellation;
 
     Session(AgentAdapter.Conversation conversation) {
       this.conversation = conversation;
@@ -129,6 +132,8 @@ public final class AgentSessions {
             "AGENT_TURN_IN_PROGRESS", "The agent is still answering the previous message.");
       }
       running = true;
+      var turn = new TurnCancellation();
+      cancellation = turn;
       append(new AgentEvent.UserMessage(message));
       Thread.ofVirtual()
           .name("agent-turn")
@@ -136,7 +141,7 @@ public final class AgentSessions {
               () -> {
                 AgentEvent.TurnEnd end;
                 try {
-                  end = conversation.send(message, this::received);
+                  end = conversation.send(message, this::received, turn);
                 } catch (RuntimeException e) {
                   end =
                       new AgentEvent.TurnEnd(
@@ -145,9 +150,21 @@ public final class AgentSessions {
                 }
                 synchronized (this) {
                   running = false;
+                  cancellation = null;
                   append(end);
                 }
               });
+    }
+
+    /** Stops the running turn, even one whose agent has not started yet. */
+    void cancel() {
+      TurnCancellation turn;
+      synchronized (this) {
+        turn = cancellation;
+      }
+      if (turn != null) {
+        turn.cancel();
+      }
     }
 
     private void received(AgentEvent event) {

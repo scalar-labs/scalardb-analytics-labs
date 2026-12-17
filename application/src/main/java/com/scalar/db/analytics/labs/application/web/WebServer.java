@@ -43,7 +43,6 @@ public final class WebServer implements AutoCloseable {
       Pattern.compile("/api/agent/sessions/([0-9a-f-]{36})/(messages|events|cancel)");
   private static final long LONGEST_EVENT_WAIT_MILLIS = 30_000;
   private static final int LARGEST_BODY = 4 * 1024 * 1024;
-  private static final String BODY = "scalardb-analytics.body";
 
   private final HttpServer server;
   private final CommandApi commands;
@@ -114,7 +113,9 @@ public final class WebServer implements AutoCloseable {
         respond(exchange, 413, error("INVALID_REQUEST", "The request body is too large."));
         return;
       }
-      exchange.setAttribute(BODY, body);
+      // No page of another site may frame the Web UI and lure the owner into clicking it.
+      exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
+      exchange.getResponseHeaders().set("Content-Security-Policy", "frame-ancestors 'none'");
       if (!hosts.contains(
           Objects.requireNonNullElse(exchange.getRequestHeaders().getFirst("Host"), ""))) {
         respond(exchange, 421, error("INVALID_REQUEST", "The request names another host."));
@@ -132,7 +133,7 @@ public final class WebServer implements AutoCloseable {
             error("INVALID_REQUEST", "A write must be JSON from the Web UI's own origin."));
         return;
       }
-      api(exchange, path);
+      api(exchange, path, body);
     } catch (ApplicationFailure e) {
       respond(exchange, status(e.code()), error(e.code(), Objects.requireNonNull(e.getMessage())));
     } catch (IllegalArgumentException e) {
@@ -161,11 +162,12 @@ public final class WebServer implements AutoCloseable {
     return origin == null || hosts.stream().anyMatch(host -> origin.equals("http://" + host));
   }
 
-  private void api(HttpExchange exchange, String path) throws IOException, InterruptedException {
+  private void api(HttpExchange exchange, String path, byte[] body)
+      throws IOException, InterruptedException {
     var method = exchange.getRequestMethod();
     var matched = CommandApi.match(method, decode(path));
     if (matched.isPresent()) {
-      command(exchange, matched.get());
+      command(exchange, matched.get(), body);
       return;
     }
     switch (method + " " + path) {
@@ -184,11 +186,11 @@ public final class WebServer implements AutoCloseable {
         var session = agent().create();
         respond(exchange, 201, envelope("agent-session", "session", session));
       }
-      default -> agentSession(exchange, method, path);
+      default -> agentSession(exchange, method, path, body);
     }
   }
 
-  private void agentSession(HttpExchange exchange, String method, String path)
+  private void agentSession(HttpExchange exchange, String method, String path, byte[] body)
       throws IOException, InterruptedException {
     var matcher = SESSION_PATH.matcher(path);
     if (!matcher.matches()) {
@@ -198,8 +200,8 @@ public final class WebServer implements AutoCloseable {
     var session = matcher.group(1);
     switch (method + " " + matcher.group(2)) {
       case "POST messages" -> {
-        var body = body(exchange);
-        var text = body == null ? null : body.get("text");
+        var json = json(exchange, body);
+        var text = json == null ? null : json.get("text");
         if (text == null || !text.isTextual()) {
           throw new IllegalArgumentException("The body needs the text property \"text\".");
         }
@@ -230,8 +232,9 @@ public final class WebServer implements AutoCloseable {
     }
   }
 
-  private void command(HttpExchange exchange, CommandApi.Matched matched) throws IOException {
-    var result = commands.run(matched, query(exchange), body(exchange));
+  private void command(HttpExchange exchange, CommandApi.Matched matched, byte[] body)
+      throws IOException {
+    var result = commands.run(matched, query(exchange), json(exchange, body));
     var output = result.standardOutput().strip();
     if (result.exitCode() == 2 || output.isEmpty()) {
       var reason = result.standardError().strip().lines().findFirst().orElse("Invalid request.");
@@ -298,16 +301,13 @@ public final class WebServer implements AutoCloseable {
     }
   }
 
-  private static @Nullable JsonNode body(HttpExchange exchange) throws IOException {
-    if (!exchange.getRequestMethod().equals("POST")) {
-      return null;
-    }
-    var bytes = (byte[]) exchange.getAttribute(BODY);
-    if (bytes == null || bytes.length == 0) {
+  /** The JSON body of a {@code POST}, or null for another method or an empty body. */
+  private static @Nullable JsonNode json(HttpExchange exchange, byte[] body) throws IOException {
+    if (!exchange.getRequestMethod().equals("POST") || body.length == 0) {
       return null;
     }
     try {
-      return OBJECT_MAPPER.readTree(bytes);
+      return OBJECT_MAPPER.readTree(body);
     } catch (JsonProcessingException e) {
       throw new IllegalArgumentException("The body is not JSON.");
     }

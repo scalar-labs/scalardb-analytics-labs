@@ -49,12 +49,16 @@ public final class ScalarDbAnalyticsCli implements InProcessCli {
     commandLine.addSubcommand(
         "semantic", SemanticCommand.create(buildCommand, standardInput, environment));
     // Each request of the Web UI runs its command in a CLI of its own, with the served workspace.
+    // Its arguments come from the request, so none of them names a file of arguments to read.
     serveCommand =
         new ServeCommand(
             environment,
             servedEnvironment ->
-                (input, output, error) ->
-                    new ScalarDbAnalyticsCli(input, output, error, servedEnvironment));
+                (input, output, error) -> {
+                  var served = new ScalarDbAnalyticsCli(input, output, error, servedEnvironment);
+                  served.commandLine.setExpandAtFiles(false);
+                  return served;
+                });
     commandLine.addSubcommand("serve", serveCommand);
     commandLine.setOut(new java.io.PrintWriter(standardOutput, true, StandardCharsets.UTF_8));
     commandLine.setErr(new java.io.PrintWriter(standardError, true, StandardCharsets.UTF_8));

@@ -44,7 +44,7 @@ class ClaudeCodeAgentTest {
             .start(directory);
 
     var events = new ArrayList<AgentEvent>();
-    var end = conversation.send("What is in the catalog?", events::add);
+    var end = conversation.send("What is in the catalog?", events::add, new TurnCancellation());
 
     assertThat(end.outcome()).isEqualTo(AgentEvent.Outcome.COMPLETED);
     assertThat(events)
@@ -58,10 +58,11 @@ class ClaudeCodeAgentTest {
     assertThat(first)
         .startsWith("-p\n--output-format\nstream-json\n--verbose\n--model\nclaude-test-1\n")
         .contains("--plugin-dir\n" + plugin + "\n")
+        .contains("--tools\nBash,Skill\n--setting-sources\n\n--strict-mcp-config\n")
         .contains("Bash(" + plugin.resolve("bin/scalardb-analytics") + ":*)")
         .doesNotContain("--resume");
 
-    conversation.send("And then?", ignored -> {});
+    conversation.send("And then?", ignored -> {}, new TurnCancellation());
     assertThat(invocations().get(1)).endsWith("--resume\nhost-session-1\n");
   }
 
@@ -79,7 +80,7 @@ class ClaudeCodeAgentTest {
         AgentAdapter.open(new AgentSettings.ClaudeCode(claude.toString(), null, directory))
             .start(directory);
 
-    var end = conversation.send("hi", ignored -> {});
+    var end = conversation.send("hi", ignored -> {}, new TurnCancellation());
 
     assertThat(end.outcome()).isEqualTo(AgentEvent.Outcome.FAILED);
     assertThat(end.message()).contains("error_max_turns");
@@ -93,7 +94,7 @@ class ClaudeCodeAgentTest {
                     directory.resolve("no-such-claude").toString(), null, directory))
             .start(directory);
 
-    var end = conversation.send("hi", ignored -> {});
+    var end = conversation.send("hi", ignored -> {}, new TurnCancellation());
 
     assertThat(end.outcome()).isEqualTo(AgentEvent.Outcome.FAILED);
     assertThat(end.message()).startsWith("The agent could not be started");
@@ -113,16 +114,34 @@ class ClaudeCodeAgentTest {
     var conversation =
         AgentAdapter.open(new AgentSettings.ClaudeCode(claude.toString(), null, directory))
             .start(directory);
+    var cancellation = new TurnCancellation();
     var ends = new ArrayList<AgentEvent.TurnEnd>();
-    var turn = Thread.ofVirtual().start(() -> ends.add(conversation.send("hi", ignored -> {})));
+    var turn =
+        Thread.ofVirtual()
+            .start(() -> ends.add(conversation.send("hi", ignored -> {}, cancellation)));
     Thread.sleep(500);
 
-    conversation.cancel();
+    cancellation.cancel();
     turn.join(10_000);
 
     assertThat(ends)
         .extracting(AgentEvent.TurnEnd::outcome)
         .containsExactly(AgentEvent.Outcome.CANCELLED);
+  }
+
+  @Test
+  void aTurnStoppedBeforeItsAgentStartsNeverRunsTheAgent() throws Exception {
+    var claude = executable("claude", CLAUDE);
+    var conversation =
+        AgentAdapter.open(new AgentSettings.ClaudeCode(claude.toString(), null, directory))
+            .start(directory);
+    var cancellation = new TurnCancellation();
+    cancellation.cancel();
+
+    var end = conversation.send("hi", ignored -> {}, cancellation);
+
+    assertThat(end.outcome()).isEqualTo(AgentEvent.Outcome.CANCELLED);
+    assertThat(directory.resolve("arguments")).doesNotExist();
   }
 
   /** The arguments of each run of the stand-in, one per line. */

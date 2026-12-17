@@ -141,10 +141,18 @@ function useSession() {
   const [session, setSession] = useState<string | null>(() => sessionStorage.getItem(SESSION_KEY));
   const [events, setEvents] = useState<AgentEvent[]>([]);
   const [running, setRunning] = useState(false);
+  // A message on its way, and whether the session's state has been read since it was restored:
+  // until both settle, a turn may be running that `running` does not show yet.
+  const [sending, setSending] = useState(false);
+  const [known, setKnown] = useState(session === null);
   const client = useQueryClient();
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      setKnown(true);
+      return;
+    }
+    setKnown(false);
     let active = true;
     let after = 0;
     setEvents([]);
@@ -169,6 +177,7 @@ function useSession() {
             }
           }
           setRunning(page.running);
+          setKnown(true);
         } catch (error) {
           if (error instanceof Error && "code" in error && error.code === "NOT_FOUND") {
             sessionStorage.removeItem(SESSION_KEY);
@@ -186,20 +195,25 @@ function useSession() {
 
   const send = useCallback(
     async (text: string) => {
-      let id = session;
-      if (!id) {
-        const created = await api<{ session: string }>(
-          "agent-session",
-          "POST",
-          "/api/agent/sessions",
-          {},
-        );
-        id = created.session;
-        sessionStorage.setItem(SESSION_KEY, id);
-        setSession(id);
+      setSending(true);
+      try {
+        let id = session;
+        if (!id) {
+          const created = await api<{ session: string }>(
+            "agent-session",
+            "POST",
+            "/api/agent/sessions",
+            {},
+          );
+          id = created.session;
+          sessionStorage.setItem(SESSION_KEY, id);
+          setSession(id);
+        }
+        await api("agent-message", "POST", `/api/agent/sessions/${id}/messages`, { text });
+        setRunning(true);
+      } finally {
+        setSending(false);
       }
-      await api("agent-message", "POST", `/api/agent/sessions/${id}/messages`, { text });
-      setRunning(true);
     },
     [session],
   );
@@ -215,7 +229,7 @@ function useSession() {
     setRunning(false);
   }, []);
 
-  return { events, running, send, cancel, reset };
+  return { events, running, busy: running || sending || !known, send, cancel, reset };
 }
 
 // Streamdown's own controls, limited to copying, with their words in the screen's language.
@@ -442,7 +456,7 @@ function Composer({
  * focus without a blur, which would leave the pane wide for good.
  */
 export function Chat({ agent }: { agent: Record<string, string> | null }) {
-  const { events, running, send, cancel, reset } = useSession();
+  const { events, running, busy, send, cancel, reset } = useSession();
   const [focused, setFocused] = useState(false);
   const [pinned, setPinned] = useState(() => localStorage.getItem(PINNED_KEY) === "true");
   const entries = fold(events);
@@ -508,6 +522,8 @@ export function Chat({ agent }: { agent: Record<string, string> | null }) {
           variant="ghost"
           size="icon"
           onClick={reset}
+          // A running turn can still change the catalog; it is stopped and ended before it is left.
+          disabled={busy}
           title={t("chat.new")}
           aria-label={t("chat.new")}
         >

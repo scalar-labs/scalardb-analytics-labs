@@ -263,7 +263,7 @@ A pane beside every screen talks with an AI agent, selected with `--agent` (see
 
 | `--agent` | Agent |
 | --- | --- |
-| `claude` (default) | A signed-in `claude` on `PATH`, run with the distribution's plugin; `--agent-model` picks its model and `--agent-plugin-dir` the plugin outside the distribution |
+| `claude` (default) | A signed-in `claude` on `PATH`, run with the distribution's plugin and without your Claude Code settings files or MCP servers; `--agent-model` picks its model and `--agent-plugin-dir` the plugin outside the distribution |
 | `command` | The shell command `--agent-command`, run once per turn: it reads the message on stdin and writes `scalardb-analytics/agent-event` JSON lines |
 | `none` | No agent pane |
 

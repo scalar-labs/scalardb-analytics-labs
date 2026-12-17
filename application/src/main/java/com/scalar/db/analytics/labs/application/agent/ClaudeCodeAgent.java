@@ -71,7 +71,6 @@ final class ClaudeCodeAgent implements AgentAdapter {
 
   private final class ClaudeConversation implements Conversation {
     private final Path workspace;
-    private final ProcessTurn turn = new ProcessTurn();
     private volatile @Nullable String hostSession;
 
     ClaudeConversation(Path workspace) {
@@ -79,14 +78,16 @@ final class ClaudeCodeAgent implements AgentAdapter {
     }
 
     @Override
-    public synchronized AgentEvent.TurnEnd send(String message, Consumer<AgentEvent> events) {
+    public synchronized AgentEvent.TurnEnd send(
+        String message, Consumer<AgentEvent> events, TurnCancellation cancellation) {
       var result = new String[1];
       var end =
-          turn.run(
+          ProcessTurn.run(
               command(),
               workspace,
               Map.of(WorkspaceOption.ENVIRONMENT_VARIABLE, workspace.toString()),
               message,
+              cancellation,
               line -> {
                 var translated = translate(line, events);
                 if (translated.session() != null) {
@@ -110,11 +111,6 @@ final class ClaudeCodeAgent implements AgentAdapter {
       return end;
     }
 
-    @Override
-    public void cancel() {
-      turn.cancel();
-    }
-
     private List<String> command() {
       var cli = cli().toString();
       var command = new ArrayList<String>();
@@ -129,6 +125,13 @@ final class ClaudeCodeAgent implements AgentAdapter {
       }
       command.add("--plugin-dir");
       command.add(settings.plugin().toString());
+      // --allowedTools only pre-approves calls; the tools that exist at all are limited here, and
+      // no settings file or MCP configuration may add tools or approvals back.
+      command.add("--tools");
+      command.add("Bash,Skill");
+      command.add("--setting-sources");
+      command.add("");
+      command.add("--strict-mcp-config");
       command.add("--allowedTools");
       command.add("Bash(" + cli + ":*),Bash(" + cli + " *),Skill");
       command.add("--append-system-prompt");
