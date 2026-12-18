@@ -125,14 +125,18 @@ as row and Field meaning for concept inference, gets fixed answers, and the poli
 them; the other model-backed Generators get answers that propose nothing. The policy evaluation asks
 for consent on every other candidate, so what the evaluated Generators propose stays as proposed,
 except in a case that runs construction without judgement and adopts every candidate. The cases are
-in `semantic-catalog/src/evaluation/`: row and Field meaning inference, concept inference, and
-identifier correspondence inference, with regression cases for problems found in the demo
-rehearsal.
+in `semantic-catalog/src/evaluation/`: row and Field meaning inference, concept inference,
+identifier correspondence inference, analytical semantics inference, and correction interpretation,
+with regression cases for problems found in the demo rehearsal. A correction case first builds with
+fixed answers throughout, then submits corrections as the semantics owner would, and evaluates only
+the build that follows.
 
 A case checks the Facts proposed:
 
 - a value from a closed range is one of the values allowed, and values that must name the same
   element, such as the Concept of two tables' rows, do;
+- an SQL expression, such as a Measure's filter or a level of a calendar or a classification, run on
+  the case's data, keeps the expected rows or groups them as expected, whatever its labels;
 - a Fact that must not be proposed is absent, and a Fact a person rejected stays rejected; and
 - a free-text value lets a reader model, given only that value, answer a multiple-choice question
   about the data correctly. A reply other than one choice letter has no answer.
@@ -153,10 +157,10 @@ the reason quotes the start of the model's last answer.
 | `--repeat` | `5` | How many times each case runs |
 
 **Cost.** Every run calls the models with the accounts the CLIs are signed in to and counts against
-their usage or billing. One run of every case made 15 calls to the evaluated model, because a
-Generator asks about a bounded number of tables or columns per call, and makes up to 6 to the
-reader, one per free-text check. A default run therefore makes about 105 calls, one at a time, and
-takes about 15 minutes. The report gives the
+their usage or billing. One run of every case made 22 calls to the evaluated model, because a
+Generator asks about a bounded number of tables or columns per call, and makes up to 10 to the
+reader, one per free-text check. A default run therefore makes about 160 calls, one at a time, and
+takes about 20 minutes. The report gives the
 number of calls to the evaluated model, not to the reader, and not their price.
 
 **Report.** Each run writes `report.json`, `summary.md`, and `report.html` to a new directory,
