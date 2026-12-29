@@ -64,8 +64,7 @@ model version of an evaluation, the policy version a re-evaluation ran under, an
 when there was no candidate. **[Planned]** It also holds any duplicate-check matches with the
 original values.
 A Generator run records the Generator's version and the inputs a target lacked in its result, and
-the run's commit, if it wrote one. **[Planned]** Impact judgements are not implemented yet; Generator
-runs, evaluations by the policy evaluation model, and policy re-evaluations are.
+the run's commit, if it wrote one. **[Planned]** Impact judgements are not implemented yet.
 
 No Generator suspends to wait. An answer or new input creates a new build task.
 A Generator lacking input records that there was no candidate and which inputs were

@@ -44,9 +44,10 @@ and carries no knowledge; exact names come from Facts (see
 
 **Points.** A read takes either a Catalog Snapshot URN, meaning that commit, or "latest", meaning
 the last commit when the read is received. Every read returns the Catalog Snapshot URN it read, and
-the same URN always returns the same knowledge. Every operation that writes the log returns the
-commit it wrote, or says it wrote nothing, so a Query Agent can move to the point where
-knowledge it just confirmed is visible.
+the same URN always returns the same knowledge. Every operation that writes the log, except
+setting a user policy version, returns the commit it wrote, or says it wrote nothing, so a Query
+Agent can move to the point where knowledge it just confirmed is visible. Setting a user policy
+version returns the version's log record identifier instead.
 
 **Using party.** The application attaches the principal behind each call. **[Planned]** It is
 the authenticated principal: a person, or a Query Agent registered by an administrator. Operations
@@ -186,7 +187,8 @@ the new point before choosing.
 
 Setting a user policy version takes the preset, the treatment of `declared-unenforced`, and the
 semantics owner's reason, and returns the version's log record identifier and the re-evaluation
-build task. Beforehand, the application shows the semantics owner what the check below reports.
+build task. It does not run the check below; the application offers that check as a separate
+operation for the semantics owner to run before setting a version.
 
 ### Running build tasks and resuming a failed one
 
