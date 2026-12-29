@@ -56,6 +56,10 @@ final class CorrectionInterpretationCase implements EvaluationCase {
   private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
   static final String TAX_EXCLUDED = "税込ではなく税抜の金額です。";
+
+  /** The meaning of total_amount the scripted build gives, which the semantics owner corrects. */
+  static final String TAX_INCLUDED = "注文の合計金額（円、税込）";
+
   static final String RETURNS_TOO = "返品された注文も除いてください。";
   static final String INDIVIDUALS_ONLY = "法人の顧客には会員ランクがないので、これは個人の顧客にだけ当てはまります。";
   static final String UNREADABLE = "うーん、ちょっと違う気がします。";
@@ -177,7 +181,7 @@ final class CorrectionInterpretationCase implements EvaluationCase {
                   ROW,
                   SalesInput.rowMeanings(),
                   FIELD,
-                  SalesInput.fieldMeanings(),
+                  SalesInput.fieldMeanings(Map.of(ORDER_AMOUNT, TAX_INCLUDED)),
                   ANALYTICAL,
                   ecSales()));
       SalesInput.registerTables(scenario);

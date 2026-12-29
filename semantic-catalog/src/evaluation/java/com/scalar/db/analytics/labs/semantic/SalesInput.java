@@ -199,7 +199,7 @@ final class SalesInput {
           Map.entry(CUSTOMERS + ".registered_on", "会員登録した日"),
           Map.entry(ORDERS + ".order_id", "注文番号"),
           Map.entry(ORDERS + ".customer_id", "注文した顧客の顧客番号"),
-          Map.entry(ORDER_AMOUNT, "注文の合計金額（円、税込）"),
+          Map.entry(ORDER_AMOUNT, "注文の合計金額（円、税抜）"),
           Map.entry(ORDER_STATUS, "注文の状態"),
           Map.entry(ORDERED_AT, "注文を受け付けた日時"),
           Map.entry(STORE_SALES + ".sale_id", "売上番号"),
@@ -245,12 +245,20 @@ final class SalesInput {
 
   /** Field meaning: each column's meaning and value kind. */
   static Function<JsonNode, String> fieldMeanings() {
+    return fieldMeanings(Map.of());
+  }
+
+  /**
+   * Field meaning: each column's meaning and value kind, with the meanings given in place of those
+   * of {@link #FIELD_MEANINGS}, such as a wrong one a case has a person correct.
+   */
+  static Function<JsonNode, String> fieldMeanings(Map<String, String> replaced) {
     return input -> {
       var answer = JSON.objectNode();
       var targets = answer.putArray("targets");
       for (var target : input.path("targets")) {
         var ref = target.path("ref").asText();
-        var meaning = FIELD_MEANINGS.get(ref);
+        var meaning = replaced.getOrDefault(ref, FIELD_MEANINGS.get(ref));
         if (meaning != null) {
           var values = targets.addObject().put("ref", ref).putObject("values");
           values.putObject("meaning").put("value", meaning).put("basis", "the column name");

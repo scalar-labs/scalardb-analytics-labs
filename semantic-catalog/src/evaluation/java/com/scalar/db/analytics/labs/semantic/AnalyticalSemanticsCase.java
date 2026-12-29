@@ -38,7 +38,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -71,8 +70,8 @@ final class AnalyticalSemanticsCase implements EvaluationCase {
               "ec-sales-sums-total-amount",
               "a Measure based on "
                   + ORDERS
-                  + " is proposed, and every such Measure's aggregation rule is sum of"
-                  + " total_amount",
+                  + " is proposed, and every such Measure's aggregation rule is sum of an"
+                  + " expression that, run on the data, gives each order its total_amount",
               "sales.md: EC売上は、EC の注文の合計金額（税抜）を合計したもの",
               AnalyticalSemanticsCase::sumsTotalAmount),
           new Check(
@@ -290,10 +289,30 @@ final class AnalyticalSemanticsCase implements EvaluationCase {
             return Optional.of(name + " has no aggregation rule");
           }
           var function = rule.get().path("function").asText();
-          var expression = bare(rule.get().path("expression").asText());
-          return function.equals("sum") && expression.equals("total_amount")
+          var expression = rule.get().path("expression").asText();
+          if (!function.equals("sum")) {
+            return Optional.of(name + " aggregates " + rule.get());
+          }
+          // Any expression that gives each order its total_amount sums the same figure.
+          var differing =
+              ids(
+                  "SELECT order_id FROM "
+                      + ORDERS
+                      + " WHERE ("
+                      + expression
+                      + ") IS DISTINCT FROM total_amount",
+                  1);
+          if (differing.isEmpty()) {
+            return Optional.of(name + "'s expression " + expression + " does not run");
+          }
+          return differing.get().isEmpty()
               ? Optional.empty()
-              : Optional.of(name + " aggregates " + rule.get());
+              : Optional.of(
+                  name
+                      + " sums "
+                      + expression
+                      + ", which differs from total_amount for orders "
+                      + differing.get().keySet().stream().sorted().toList());
         });
   }
 
@@ -505,12 +524,6 @@ final class AnalyticalSemanticsCase implements EvaluationCase {
   }
 
   // Running expressions
-
-  /** An expression without quotes, a table qualifier, or letter case, to compare column names. */
-  private static String bare(String expression) {
-    var bare = expression.replace("\"", "").strip().toLowerCase(Locale.ROOT);
-    return bare.substring(bare.lastIndexOf('.') + 1);
-  }
 
   /**
    * The rows of a query that gives an order ID and a key, as the key of each order; empty when the
