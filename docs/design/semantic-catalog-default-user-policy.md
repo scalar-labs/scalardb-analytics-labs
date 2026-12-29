@@ -39,5 +39,5 @@ adopted inline, because erring there only makes queries more cautious.
 ## Consequences
 
 - Changing the policy re-evaluates waiting candidates, so loosening it can confirm many at once.
-  **[Planned]** The application must show the semantics owner which candidates the new version would
-  adopt inline and which would go to the policy evaluation model before applying it.
+  The application lets the semantics owner check which candidates the new version would adopt
+  inline and which would go to the policy evaluation model before applying it.

@@ -34,7 +34,7 @@ Construction starts from new or changed input, not from questions:
   missing knowledge met while composing a query. **[Planned]** Feedback without related Facts
   starts no Generator yet.
 
-**[Planned]** Generators also aim at predicates that have no Fact yet. Questions are one input among others,
+Generators also aim at predicates that have no Fact yet. Questions are one input among others,
 neither the only trigger nor a gate. Registering the e-commerce order database starts candidates for
 the row meaning, key, and uniqueness of order lines without waiting for a question that needs them.
 
@@ -56,15 +56,15 @@ Translations are not build tasks; they have a queue and a run of their own (see
 | `succeeded` | Result recorded, including the result that there was no candidate | None |
 | `failed` | Failed, with its reason | `created`, by resuming |
 
-A build task records its kind, its triggers (log records), the Fact an evaluation evaluates, the
-Generator a run runs, and the observation judged with the Facts selected for re-examination for an
-impact judgement. The versions of the inputs a Generator read are recorded on the acceptances and
+A build task records its kind, its triggers (log records), the Fact an evaluation evaluates, and the
+Generator a run runs. **[Planned]** For an impact judgement, it records the observation judged with
+the Facts selected for re-examination. The versions of the inputs a Generator read are recorded on the acceptances and
 retirement proposals it produced. Its result holds the commits it wrote, the
-model version of an evaluation, the policy version a re-evaluation ran under, the missing inputs
-when there was no candidate, and any duplicate-check matches with the original values.
-**[Planned]** Impact judgements are not implemented yet; Generator runs, evaluations by the policy
-evaluation model, and policy re-evaluations are. A Generator run records the Generator's version and
-the inputs a target lacked in its result, and the run's commit, if it wrote one.
+model version of an evaluation, the policy version a re-evaluation ran under, and the missing inputs
+when there was no candidate. **[Planned]** It also holds any duplicate-check matches with the
+original values.
+A Generator run records the Generator's version and the inputs a target lacked in its result, and
+the run's commit, if it wrote one. **[Planned]** Impact judgements are not implemented yet.
 
 No Generator suspends to wait. An answer or new input creates a new build task.
 A Generator lacking input records that there was no candidate and which inputs were
@@ -79,8 +79,8 @@ Generator, the Fact an evaluation evaluates, or the domain's re-evaluation, the 
 to
 that task instead of creating another, so several reports of one change do not repeat a run. A task
 that has started running takes no more triggers, because the run has not read the new input.
-**[Planned]** Each new observation gets its own impact judgement. Every acceptance references the
-build task it came from in its provenance.
+Every acceptance references the build task it came from in its provenance. **[Planned]** Each new
+observation gets its own impact judgement.
 
 The application decides when build tasks run. Running them is a separate public API operation from
 the operations that create them (see [`public-api.md`](public-api.md)). Only one process runs a
@@ -116,9 +116,10 @@ acceptance of the existing Fact instead of a new Fact.
   the same claim twice this way; the deciding party then judges both. A proposal of a new element
   skips the check because there is nothing yet to compare with.
 
-**[Planned]** Every Generator receives the rejected and retired Facts of its target Fact Address
-with their answers, and points to a past Fact instead of creating a new one when it judges the claim
-the same.
+Meaning inference other than correction interpretation receives the values already rejected at
+its targets and is told not to propose them again. **[Planned]** Every Generator receives the
+rejected and retired Facts of its target Fact Address with their answers, and points to a past Fact
+instead of creating a new one when it judges the claim the same.
 
 An additional acceptance never depends on its own Fact. Its effect depends on the Fact's state:
 
@@ -338,15 +339,15 @@ UI. A review item carries:
   task's limits to build it, and it sorts the items of each table into those likely to follow the
   suggestion and those that need judgement.
 
-**[Planned]** The material is selected for judgement rather than dumped from the stored context: too
+The material is selected for judgement rather than dumped from the stored context: too
 little makes the deciding party investigate alone, too much makes them search for what matters, and
 anything left out stays reachable for those allowed to see it. When material is in place, a
 consent-or-reject choice is preferred to writing an answer from scratch, but those two options are
 not forced when they cannot express the judgement. Several Facts can be presented together, while
 each judgement is still recorded per Fact. Building it in the policy evaluation model rather than in
 each interface means the same judgement shows the same material whatever interface presents it, and
-the reading that decided not to adopt a candidate is the one the deciding party sees. Presentation
-priority weighs how far a judgement unblocks further construction against its impact on data use,
+the reading that decided not to adopt a candidate is the one the deciding party sees. **[Planned]**
+Presentation priority weighs how far a judgement unblocks further construction against its impact on data use,
 how far a mistake would spread, and the load on the deciding party, never the count of follow-on
 candidates alone.
 

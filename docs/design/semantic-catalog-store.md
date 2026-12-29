@@ -1,11 +1,9 @@
 # Where does the Semantic Catalog store its records?
 
-**[Planned]** This decision is accepted but not implemented yet.
-
 ## Current answer
 
 In its own `semantic_catalog` schema inside the Physical Catalog's PostgreSQL database, accessed
-directly through Spring Data JDBC and JDBC rather than through ScalarDB. The Physical Catalog and
+directly through Spring JDBC rather than through ScalarDB. The Physical Catalog and
 the Semantic Catalog share the database, keep separate schemas, and never read each other's.
 
 ## Rationale
@@ -25,8 +23,8 @@ provide and operate another database.
   the product depends on a PostgreSQL server that the user organization provides and operates.
 - The Semantic Catalog runs its own schema migrations and connection pool. The Physical Catalog's
   migrations belong to the embedded upstream catalog, and its connections live inside ScalarDB.
-- The application must refuse to register the store's database as a data source, and the store's
-  credentials must never reach the Query Engine. Otherwise SQL written by users or models could read
-  or change the log through DuckDB.
+- The store's credentials must never reach the Query Engine. **[Planned]** The application must
+  also refuse to register the store's database as a data source; otherwise SQL written by users or
+  models could read or change the log through DuckDB.
 - Tables and SQL stay behind a storage adapter, so moving to another store later changes the
   adapter, not the domain model or the public API.

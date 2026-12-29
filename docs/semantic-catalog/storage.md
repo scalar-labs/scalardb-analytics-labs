@@ -1,7 +1,5 @@
 # Semantic Catalog storage
 
-**[Planned]** This document describes accepted design that is not implemented yet.
-
 This document explains where the Semantic Catalog keeps its records, how one domain's writes stay
 serializable, and how the log, the materialized records, and the records kept outside the log are
 laid out. It covers how the records of [`record-model.md`](record-model.md),
@@ -13,15 +11,15 @@ on a database. Readers are assumed to know PostgreSQL isolation levels, unique c
 
 The Semantic Catalog keeps its records in its own `semantic_catalog` schema in the Physical
 Catalog's PostgreSQL database, called the store. It accesses that schema directly through Spring
-Data JDBC and JDBC, not through ScalarDB. The two catalogs share the database but neither reads the
+JDBC, not through ScalarDB. The two catalogs share the database but neither reads the
 other's schema. [`../design/semantic-catalog-store.md`](../design/semantic-catalog-store.md) records
 why.
 
 Storage stays behind an adapter inside the module. Neither the domain model nor the public API makes
 tables or SQL part of its contract. The store's connection settings come from the application's
-workspace configuration and are held only by the two catalogs, never passed to the Query Engine. The
-application refuses to register the store's database as a data source, so SQL written by users or
-models cannot reach the log through DuckDB.
+workspace configuration and are held only by the two catalogs, never passed to the Query Engine.
+**[Planned]** The application refuses to register the store's database as a data source, so SQL
+written by users or models cannot reach the log through DuckDB.
 
 The store must be PostgreSQL. The Semantic Catalog relies on `REPEATABLE READ` snapshots and
 `jsonb`, and fails at startup with the reason when the store is anything else.
@@ -82,15 +80,15 @@ Running a build task never holds a transaction while a model or a construction q
 1. **Claim.** Change the task from `created` to `running` and commit. Of two processes claiming one
    task, the later fails on the row update. Adding a trigger updates the same row, so a claimed task
    takes no more triggers.
-2. **Run.** Run the Generator, the model-based duplicate check, the impact judgement, or the policy
-   evaluation model outside any transaction. A model call takes seconds to tens of seconds, and an
-   open transaction would collide with answers committed meanwhile and force the whole run to
-   restart. A deterministic Generator that reads only the store, such as schema interpretation,
-   finishes in milliseconds and runs inside the transaction of step 3 instead, so it reads the
-   state it is recorded on and needs no reconciliation; a collision runs it again. A data check
-   splits its run: it plans its queries in a read of the latest commit, the queries run outside any
-   transaction, and it interprets the reads inside the transaction of step 3, so a collision keeps
-   the reads and runs no query again.
+2. **Run.** Run the Generator or the policy evaluation model outside any transaction.
+   **[Planned]** The model-based duplicate check and the impact judgement run there too. A model
+   call takes seconds to tens of seconds, and an open transaction would collide with answers
+   committed meanwhile and force the whole run to restart. A deterministic Generator that reads
+   only the store, such as schema interpretation, finishes in milliseconds and runs inside the
+   transaction of step 3 instead, so it reads the state it is recorded on and needs no
+   reconciliation; a collision runs it again. A data check splits its run: it plans its queries in
+   a read of the latest commit, the queries run outside any transaction, and it interprets the
+   reads inside the transaction of step 3, so a collision keeps the reads and runs no query again.
 3. **Record.** Record the output by the write procedure above, set the task to `succeeded` or
    `failed`, and commit. On a `commits` collision only this step is retried, keeping the run's
    output, or for a data check the reads it interprets.
@@ -133,7 +131,7 @@ of the log record that created them:
 | --- | --- |
 | Element, Fact Address, Fact | Name-based, with a sequence number appended when the identifier is taken |
 | Input Observation | Commit number and order within the commit of the creating record |
-| Input Resource | Position of the record that first observed it |
+| Input Resource | Position of the log record that created it |
 | Fact Revision | Fact URN plus the commit number and order of the producing Fact Event |
 | Catalog Snapshot | Commit number |
 | Build task, review presentation record | A number increasing within the domain |
@@ -176,7 +174,7 @@ it no longer does.
 | `address_selections` | Fact Address, selected and eligible Facts per commit range | Reads at a point |
 | `dependencies` | Dependent Fact, the Fact or Input Resource depended on, whether in effect, whether used for confirmation; a row neither in effect nor used for confirmation is deleted | Cascades, impact judgement targets, newer-observation checks, the Facts schema interpretation produced from a table |
 | `elements` | Element, kind, parent, the Physical Catalog reference of a Dataset or Field, and for edges the kind, ends, direction, and identifying part | Edge identity, filtering by parent, checking that a Field is a column of its Dataset's table |
-| `fact_addresses` | Fact Address, element, predicate, scope description, scope URNs, predicate definition of a free-description predicate | Finding empty-scope Fact Addresses |
+| `fact_addresses` | Fact Address, element, predicate, language of a language-qualified predicate, scope description, scope URNs, predicate definition of a free-description predicate | Finding empty-scope Fact Addresses |
 | `facts` | Fact, Fact Address, identity key | Matching closed-range Facts, finding elements by Physical Catalog reference |
 | `input_resources` | Input Resource, kind, Physical Catalog table identifier, the check and target of a data observation, latest table metadata version received | Lookup by table identifier or by check and target, ignoring versions already received, and serializing registrations for one table |
 
@@ -186,9 +184,9 @@ Unique constraints enforce the identity rules that can be expressed as uniquenes
   sorted URNs of its elements, such as the Fields of a correspondence's end, and the ends of an
   undirected edge are sorted first. The identifying part is compared by its identity key, which the
   store derives from a correspondence's matching condition with the pairs of each step sorted.
-- `fact_addresses`: element and predicate, for rows with an empty scope and a closed-core or
-  Generator-declared predicate. Free-description rows are matched only by pointing and are not
-  unique.
+- `fact_addresses`: element, predicate, and language, for rows with an empty scope and a
+  closed-core or Generator-declared predicate. Free-description rows are matched only by pointing
+  and are not unique.
 - `facts`: Fact Address and identity key, for rows that have one. The identity key consists of the
   closed choices and references in the value, with sets such as Field sets sorted by URN.
 - `input_resources`: table identifier, or the check and target of a data observation, where
@@ -201,18 +199,18 @@ Records kept outside the log:
 
 | Table | Key | Holds |
 | --- | --- | --- |
-| `build_tasks` | Domain, build task | Kind, state, the Fact an evaluation evaluates, content (work, triggers, Generator and version, observation judged, result, failure reason) |
+| `build_tasks` | Domain, build task | Kind, state, target (the Fact an evaluation evaluates or the Generator a run runs), content (work, triggers, Generator and version, observation judged, result, failure reason) |
 | `review_presentations` | Domain, review presentation | Creation order, content |
 | `review_presentation_targets` | Domain, review presentation, Fact | Nothing more |
 | `derived_records` | Domain, Physical Catalog table identifier, table metadata version | Table metadata, completeness, read time, retrieval information, content digest, digest of the source metadata schema |
 | `source_metadata_schemas` | Domain, schema digest | Connector name, the JSON Schema |
 | `translations` | Domain, log record, language | The translated texts by their key in the record, the translator version |
 | `translation_queue` | Domain, log record, language | The reason the last attempt failed, if one did |
-| `call_records` | Domain, call identifier | Operation kind, input, output, time recorded |
+| **[Planned]** `call_records` | Domain, call identifier | Operation kind, input, output, time recorded |
 
 `build_tasks` is indexed on state, kind, and target (the evaluated Fact or the Generator of a run), for build task reads and for finding the `created` task a new trigger joins. `review_presentation_targets` finds
-earlier presentations per Fact for the review list. `call_records` keeps the input itself and
-compares it directly to detect a reused identifier with different input.
+earlier presentations per Fact for the review list. **[Planned]** `call_records` keeps the input
+itself and compares it directly to detect a reused identifier with different input.
 
 ## Schema and connections
 
@@ -238,6 +236,6 @@ time proportional to the log, so it does not run at every startup.
 
 ## Retaining call identifiers
 
-Call records are kept for 30 days and older ones are deleted on each write. A resend follows soon
+**[Planned]** Call records are kept for 30 days and older ones are deleted on each write. A resend follows soon
 after a lost response, so the window only has to cover that. An operation sent with the same
 identifier after 30 days is a new call.

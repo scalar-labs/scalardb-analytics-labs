@@ -1,7 +1,5 @@
 # Semantic Catalog
 
-**[Planned]** This document describes accepted design that is not implemented yet.
-
 The Semantic Catalog records the knowledge a Query Agent needs to combine data from different
 sources correctly, together with the material needed to judge whether that knowledge can be trusted.
 It builds that knowledge as candidates, routes each candidate to machine judgement or to a person,
@@ -105,22 +103,24 @@ The surrounding components keep the following responsibilities:
   through a table name. See [`physical-catalog.md`](physical-catalog.md).
 - **Application.** It decides when build tasks run, one process per domain at a time, because it
   owns startup, shutdown, and resource release as one lifecycle. It provides the Semantic Catalog
-  with SQL execution for data checks, bounded by sampling and limits, name resolution from a
-  Physical Catalog table to its current name, and re-retrieval of table metadata. It authenticates
-  callers, issues the authority-check reference after checking that a person is a semantics owner,
-  creates the domain at `workspace init`, and keeps the domain's settings in the workspace
-  configuration.
+  with SQL execution for data checks, bounded by sampling and limits. **[Planned]** It also provides
+  name resolution from a Physical Catalog table to its current name, and re-retrieval of table
+  metadata. It creates the domain on the first command that uses the Semantic Catalog, and keeps
+  the domain's settings in the workspace configuration. **[Planned]** It authenticates callers,
+  issues the authority-check reference after checking that a person is a semantics owner, and
+  creates the domain at `workspace init` instead.
   See [`application.md`](application.md). It calls the Semantic Catalog only through the public API
   in [`semantic-catalog/public-api.md`](semantic-catalog/public-api.md).
 - **Query Agent.** Its model, knowledge discovery, SQL generation, and result interpretation are
-  outside this component. It calls through the application as a principal an administrator
-  registered, reads knowledge, registers usage feedback, and cites what it used with its answer. It
-  cannot confirm knowledge.
+  outside this component. It calls through the application, reads knowledge, registers usage
+  feedback, and cites what it used with its answer. **[Planned]** It calls as a principal an
+  administrator registered, and cannot confirm knowledge.
 - **Governance.** It evaluates whether a using party may access knowledge. The Semantic Catalog
-  decides only whether knowledge is semantically presentable, and masks what Governance denies.
-- **Query Engine.** The Semantic Catalog never executes SQL or returns data rows itself. Its storage
-  is unreachable from Query Engine connections and from SQL written by users or models, so untrusted
-  SQL can neither read nor change the log. See
+  decides only whether knowledge is semantically presentable. **[Planned]** It masks what
+  Governance denies.
+- **Query Engine.** The Semantic Catalog never executes SQL or returns data rows itself.
+  **[Planned]** Its storage is unreachable from Query Engine connections and from SQL written by
+  users or models, so untrusted SQL can neither read nor change the log. See
   [`semantic-catalog/storage.md`](semantic-catalog/storage.md).
 
 What a user's LLM session finds worth keeping, whether missing knowledge met while composing a
@@ -128,8 +128,9 @@ query or something the user said, reaches the Semantic Catalog as usage feedback
 other with its own URNs. The Semantic Catalog does not depend on the product's tracing of use and
 never stores query result rows.
 
-The current design covers one domain. References between domains are limited to read-only access,
-governed by the domain owner's policy, that never lets one domain change another's meaning.
+The current design covers one domain. **[Planned]** References between domains are limited to
+read-only access, governed by the domain owner's policy, that never lets one domain change another's
+meaning.
 
 ## End-to-end flow
 
@@ -172,9 +173,10 @@ register observation ---> build tasks ---> Generators
    or finds elements, and requests knowledge. For each request it receives the selected Fact with
    its validation results, provenance, and confirmation path, or a status of missing knowledge,
    awaiting judgement, or conflict.
-6. Missing knowledge, other statements from use, and corrections are registered as usage feedback
-   and start the next round. A user who is the deciding party can confirm on the spot; other users
-   wait, or explicitly accept a result marked as based on unconfirmed knowledge.
+6. Missing knowledge, other statements from use, and corrections are registered as usage feedback.
+   Corrections of related Facts start the next round. **[Planned]** So do missing knowledge and
+   other statements without related Facts. A user who is the deciding party can confirm on the
+   spot; other users wait, or explicitly accept a result marked as based on unconfirmed knowledge.
 
 ## Design decisions
 

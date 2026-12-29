@@ -329,15 +329,15 @@ each.
 
 | Generator | Triggered by |
 | --- | --- |
-| Row meaning inference | Confirmed Dataset existence, documents, feedback without related Facts |
-| Field meaning inference | Confirmed Field existence, documents, feedback without related Facts |
-| Concept inference | Confirmed row kind, Field meaning, and `identifier` value kind, documents, feedback without related Facts |
-| Analytical semantics inference | Documents, feedback without related Facts, confirmed Field meaning, confirmed business-term existence and name (for a missing name) |
-| Identifier correspondence inference | Confirmed represented concept of a Field, confirmed concept relationship, documents, feedback without related Facts |
+| Row meaning inference | Confirmed Dataset existence. **[Planned]** Feedback without related Facts |
+| Field meaning inference | Confirmed Field existence. **[Planned]** Feedback without related Facts |
+| Concept inference | Confirmed row kind, Field meaning, and `identifier` value kind, documents. **[Planned]** Feedback without related Facts |
+| Analytical semantics inference | Documents, confirmed Field meaning, confirmed business-term existence and name (for a missing name). **[Planned]** Feedback without related Facts |
+| Identifier correspondence inference | Confirmed represented concept of a Field, confirmed concept relationship, documents. **[Planned]** Feedback without related Facts |
 | Correction interpretation | Feedback with related Facts, including corrections from review |
 
-All of them also run when a Fact they depend on stops being selected. They create a free-description
-predicate only when the input states something the closed core cannot express.
+**[Planned]** They create a free-description predicate only when the input states something the
+closed core cannot express. **[Planned]** All of them also run when a Fact they depend on stops being selected.
 
 The concept a row or a Field represents refers to a Concept element, so concept inference, which
 creates Concepts, also proposes these references; row and Field meaning inference do not. Deciding
@@ -480,7 +480,7 @@ expression, as analytical semantics inference does, and is recorded as missing i
 fails. A revised name keeps its language. A correction of an element's existence or of a Physical
 Catalog reference is recorded on the build task as not revised: a correction of an existence
 rejects the element or names another one, which a revised value cannot state, and a Physical
-Catalog reference follows from what the source declares. **[Planned]** A revised scope for a
+Catalog reference follows from what the source declares. A revised scope for a
 confirmed Fact, which a candidate at another Fact Address cannot replace, and a correction of a
 Fact at a scoped Fact Address are recorded on the build task as not interpreted yet.
 
@@ -521,9 +521,9 @@ candidates that could not reach the deciding party anyway.
 | --- | --- |
 | An observation, a confirmed Fact, or an accepted Fact | The Generator's predicates for the elements involved |
 | Feedback with related Facts | Fact Addresses with a related Fact's element and predicate, in the scope the feedback indicates, that the model chooses to address; only correction interpretation produces for them, so one correction yields one candidate and remains in provenance |
-| A Fact no longer selected | The Fact Addresses of Facts that depended on it |
-| An impact judgement | The Fact Addresses of Facts selected for re-examination |
-| A rejection, retirement, or cascade | That Fact's Fact Address |
+| A Fact no longer selected | **[Planned]** The Fact Addresses of Facts that depended on it |
+| An impact judgement | **[Planned]** The Fact Addresses of Facts selected for re-examination |
+| A rejection, retirement, or cascade | **[Planned]** That Fact's Fact Address |
 | A document | For concept inference, the confirmed Datasets the document names by table or column, matched as the relevant parts of documents are, with their Fields; for identifier correspondence inference, the groups with a Field of such a Dataset |
 | Feedback without related Facts | **[Planned]** The Generator's predicates for elements the model selects from the content |
 
@@ -595,9 +595,9 @@ and a Physical Catalog reference never moves; a renamed table likewise becomes a
 The policy evaluation model (see
 [`construction.md`](construction.md#choosing-the-confirmation-path)) calls a language model through
 an **adapter**, the only part of the Semantic Catalog that knows how a model is reached.
-The implemented meaning-inference Generators and translation runs (see
-[`languages.md`](languages.md#translations)) call it the same way. **[Planned]** So will the
-other meaning-inference Generators, impact judgement, and the duplicate check. A
+The meaning-inference Generators and translation runs (see
+[`languages.md`](languages.md#translations)) call it the same way. **[Planned]** So will impact
+judgement and the duplicate check. A
 caller passes a prompt and receives the model's answer; it never depends on a particular provider,
 so the provider can change without changing a Generator.
 

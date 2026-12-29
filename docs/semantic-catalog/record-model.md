@@ -1,7 +1,5 @@
 # Semantic Catalog record model
 
-**[Planned]** This document describes accepted design that is not implemented yet.
-
 This document explains what the Semantic Catalog records: the structure of knowledge, the log,
 identity, Fact states, and validation results. Its terms are introduced in
 [`../semantic-catalog.md`](../semantic-catalog.md). How the Catalog Snapshot is derived from these
@@ -228,19 +226,21 @@ two Fact Addresses that the deciding party would judge twice.
 The layer of a statement follows from its element: statements about Measures, Dimensions, and
 business terms are analytical semantics, and the rest are data semantics.
 
-Predicate definitions come from the closed core, from a Generator that declares a predicate with its
-definition and value range, or from a **free-description predicate** whose natural-language
-definition is written into the Fact Address. A model creates a free-description predicate only when
-an input states knowledge the closed core cannot express, such as "whether inventory counts may be
-summed across days". Free-description predicates have no identity of their own; a recurring
-statement points to the existing Fact Address or is caught by the duplicate check.
+Predicate definitions come from the closed core or from a **free-description predicate** whose
+natural-language definition is written into the Fact Address. **[Planned]** A Generator may also
+declare a predicate with its definition and value range. **[Planned]** A model creates a
+free-description predicate only when an input states knowledge the closed core cannot express, such
+as "whether inventory counts may be summed across days". Free-description predicates have no
+identity of their own; a recurring statement points to the existing Fact Address. **[Planned]**
+Otherwise the duplicate check catches it.
 
 Predicates whose values are closed choices or references to records have a **closed value range**:
 existence; a Dataset's Physical Catalog reference, represented concept, row kind, key, and uniqueness; a
 Field's Physical Catalog reference, value kind, and represented concept; a Measure's base Dataset and
 reference time Field and default time granularity; Dimension kind; a business term's referenced
-element; set relationship; and concept-relationship multiplicity. A Generator-declared
-predicate with a closed range counts too. Two such values are the same exactly when they are equal.
+element; set relationship; and concept-relationship multiplicity. **[Planned]** A
+Generator-declared predicate with a closed range counts too. Two such values are the same exactly
+when they are equal.
 
 ## The log
 
@@ -337,9 +337,9 @@ are limited to cases that are easy to identify:
 - **Concepts, Measures, Dimensions, and business terms** are the same element only when the proposer
   points to the existing one, never because their slugs match. Two concepts later found to denote
   the same object are linked by a concept-relationship edge, which a deciding party or a document
-  must support. A correction that contradicts what an element's slug itself says is proposed as a
-  new element with a retirement proposal for the old one; any other correction replaces values on
-  the same element.
+  must support. A correction replaces values on the same element. **[Planned]** One that
+  contradicts what an element's slug itself says is proposed instead as a new element with a
+  retirement proposal for the old one.
 - **Edges** are the same when kind, ends, direction, and identifying part match; undirected edges
   ignore the order of their ends. Two Generators proposing the same correspondence therefore produce
   one edge.
@@ -353,7 +353,8 @@ are limited to cases that are easy to identify:
 - A **Fact** with a closed-range predicate is the same when its value matches at the same Fact
   Address. Other Facts are the same only when the proposer points to them.
 
-Wording differences that these rules miss are caught by the duplicate check before acceptance (see
+**[Planned]** Wording differences that these rules miss are caught by the duplicate check before
+acceptance (see
 [`construction.md`](construction.md#acceptance-and-the-duplicate-check)).
 
 Separate Facts at one Fact Address are different answers to the same point and therefore

@@ -45,11 +45,12 @@ credential references, the Physical Catalog's store and registrations, the Seman
 records, construction-work state, and local usage information. It is not necessarily one directory;
 the application opens each component's persisted content under the same workspace identity.
 
-**[Planned]** `workspace init` also creates the workspace's one Semantic Catalog domain, named after
-the workspace's catalog, and records its initial user policy version, `auto`, with the initializing
-person as setter. Every call to the Semantic Catalog names that domain, and the interfaces fill it
-in from the workspace. How workspace, catalog, and domain relate beyond this one-to-one
-correspondence is not settled.
+A workspace has one Semantic Catalog domain, named after the workspace's catalog. Every call to the
+Semantic Catalog names that domain, and the interfaces fill it in from the workspace. Today the
+first command that uses the Semantic Catalog creates the domain, with the initial user policy
+version `auto` and `semantic-catalog` as its setter. **[Planned]** `workspace init` is to create the
+domain instead, and to record the initializing person as the setter of that initial version. How
+workspace, catalog, and domain relate beyond this one-to-one correspondence is not settled.
 
 The workspace configuration holds what the Semantic Catalog needs from the application, per domain.
 Today it holds the sample size and the time limit of construction-run SQL, the language-model
@@ -310,8 +311,8 @@ steps 2 and 3 in an interim form:
   canonical JSON. The connector API requires every connector to publish one, so a library that
   publishes none for the reading connector fails the retrieval.
 - The Semantic Catalog domain is the workspace's catalog name, lowercased, with every run of other
-  characters than letters and digits replaced by one hyphen. The first retrieval creates the domain
-  when `workspace init` has not.
+  characters than letters and digits replaced by one hyphen. The retrieval creates the domain when
+  no earlier command has (see [Workspace](#workspace)).
 - Every source is retrieved through its Connector with the registration's options, the same ones the
   connector path attaches it with, so the table metadata has the types queries read.
 
