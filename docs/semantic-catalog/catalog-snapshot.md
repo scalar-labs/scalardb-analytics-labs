@@ -8,23 +8,23 @@ points readable. The records it is derived from are described in
 
 ## A projection of the log
 
-**[Planned]** No operation creates a Catalog Snapshot. For every commit c, the Catalog Snapshot of c is determined
+No operation creates a Catalog Snapshot. For every commit c, the Catalog Snapshot of c is determined
 by the log up to c, and because that part of the log never changes, neither does the Catalog
 Snapshot. A consumer that reads the same Catalog Snapshot throughout one question uses one
 consistent set of knowledge, however many inputs, checks, corrections, or conflicting Facts arrive
 meanwhile. Knowledge confirmed during a question appears at later commits, and the consumer reads it
 by moving to a later Catalog Snapshot.
 
-**[Planned]** All users read Catalog Snapshots of the same log. There is no private catalog per user, so confirmed
+All users read Catalog Snapshots of the same log. There is no private catalog per user, so confirmed
 knowledge is shared and two users do not get different knowledge for the same question.
 
 ## Presentable Facts
 
-**[Planned]** A confirmed Fact is **presentable** from the commit at which it became `confirmed` until the commit
+A confirmed Fact is **presentable** from the commit at which it became `confirmed` until the commit
 before it became `retired`. A retired Fact can return to `candidate` with a new dependency reference
 and be confirmed again, so a Fact can have several presentable periods.
 
-**[Planned]** Two invariants keep this simple. A candidate is confirmed only once every premise dependency is
+Two invariants keep this simple. A candidate is confirmed only once every premise dependency is
 confirmed, so the premises of a confirmed Fact are always confirmed. When a Fact is retired, every
 confirmed Fact that has it as a premise is retired in the same commit, so knowledge never stays
 presented without its premise. Retirement propagates per Fact; a Fact that only replaced the retired
@@ -33,13 +33,13 @@ never requires following dependencies. Traceability also holds by construction: 
 references a policy evaluation or answer, and every acceptance holds its validation result and
 provenance.
 
-**[Planned]** Presentability within the Catalog Snapshot, together with the judgement at request time of whether a
+Presentability within the Catalog Snapshot, together with the judgement at request time of whether a
 Fact applies to the requested target, is **semantic presentability**. It does not include whether
 the using party may access the knowledge; that is Governance's decision.
 
 ## Selecting one Fact per Fact Address
 
-**[Planned]** The **eligible Facts** of a Fact Address at commit c are the presentable Facts that are not
+The **eligible Facts** of a Fact Address at commit c are the presentable Facts that are not
 displaced. A Fact is **displaced** when another presentable Fact at the same Fact Address has its
 Fact Revision among its confirmation-time dependency references, or when a conflict resolution
 passed it over and the Fact chosen then has stayed presentable since. A chosen Fact retired and
@@ -47,45 +47,45 @@ confirmed again no longer carries the resolution.
 
 | Eligible Facts | Selected Fact | Conflict |
 | --- | --- | --- |
-| None | **[Planned]** None | **[Planned]** No |
-| One | **[Planned]** That Fact | **[Planned]** No |
-| Two or more | **[Planned]** Decided from the previous commit's selection, as below | **[Planned]** Yes |
+| None | None | No |
+| One | That Fact | No |
+| Two or more | Decided from the previous commit's selection, as below | Yes |
 
-**[Planned]** With two or more eligible Facts, the selection carries over from the previous commit:
+With two or more eligible Facts, the selection carries over from the previous commit:
 
-- **[Planned]** A previously selected Fact that is still eligible stays selected.
-- **[Planned]** A previously selected Fact that is now displaced passes the selection to the single eligible Fact
+- A previously selected Fact that is still eligible stays selected.
+- A previously selected Fact that is now displaced passes the selection to the single eligible Fact
   that depends on it, if there is exactly one.
-- **[Planned]** A previously selected Fact that was retired passes the selection to the Fact it had replaced, if
+- A previously selected Fact that was retired passes the selection to the Fact it had replaced, if
   that Fact is eligible.
-- **[Planned]** Otherwise a previously selected Fact that is still presentable stays selected even if displaced,
+- Otherwise a previously selected Fact that is still presentable stays selected even if displaced,
   and if none of these applies, nothing is selected.
 
-**[Planned]** These rules give the following behavior:
+These rules give the following behavior:
 
-- **[Planned]** **Replacement.** A new Fact made with the selected Fact as input displaces it once confirmed, and
+- **Replacement.** A new Fact made with the selected Fact as input displaces it once confirmed, and
   becomes selected. This is how ordinary updates happen.
-- **[Planned]** **Conflict.** A Fact made without regard to the selected Fact leaves two eligible Facts once
+- **Conflict.** A Fact made without regard to the selected Fact leaves two eligible Facts once
   confirmed. The previous Fact stays selected, not because it was judged right but because nothing
   has yet replaced it, so knowledge in use does not stop because someone independently proposed
   another value. Two incompatible Facts confirmed in the same commit at a Fact Address with no
   selection are a conflict with nothing selected.
-- **[Planned]** **Conflict resolution.** The deciding party's `resolve-conflict` displaces the passed-over Facts
+- **Conflict resolution.** The deciding party's `resolve-conflict` displaces the passed-over Facts
   and leaves one eligible Fact. It is the only part of the selection recorded in the log, because
   it cannot be reproduced from rules. Every other selection is derived and never stored.
-- **[Planned]** **Retirement.** A retired Fact stops being presentable, so the Fact it replaced and the Facts
+- **Retirement.** A retired Fact stops being presentable, so the Fact it replaced and the Facts
   passed over in its favor become eligible again. Retirement thus returns treatment to what it was
   before the retired Fact was adopted.
 
-**[Planned]** Points are commits, not records, so two Facts confirmed in one write are treated as simultaneous and
+Points are commits, not records, so two Facts confirmed in one write are treated as simultaneous and
 the order of records inside a commit never decides a selection.
 
-**[Planned]** While a new candidate waits for the Facts it depends on, the previously selected Fact keeps being
+While a new candidate waits for the Facts it depends on, the previously selected Fact keeps being
 presented. A revised sales definition that depends on an unconfirmed treatment of returns leaves the
 current definition presented, with a note that a new candidate exists, while an unrelated store-code
 Fact confirmed at the same commit is presented normally.
 
-**[Planned]** The Catalog Snapshot of commit c contains, for each Fact Address with a selected Fact, that Fact's
+The Catalog Snapshot of commit c contains, for each Fact Address with a selected Fact, that Fact's
 latest Fact Revision up to c. Fact Revisions of Facts not selected and of candidates are not part of
 it but remain retrievable as material for judgement.
 
@@ -137,29 +137,29 @@ also sees whether any input the Fact depends on has an observation newer than th
 up to the commit read. Confirmed means adopted, not proven, and nothing is presented as more certain
 than its signals and confirmation path show.
 
-**[Planned]** The Query Agent may compose and run a query with **unconfirmed knowledge**, meaning candidates,
+The Query Agent may compose and run a query with **unconfirmed knowledge**, meaning candidates,
 answers from a user who is not a deciding party, or its own assumptions, only when the user
 explicitly asks. The result states that it rests on unconfirmed knowledge and which. Neither that
 execution nor the user's acceptance of its result is evidence that the knowledge is correct, and the
 execution adds nothing to the log. Having been provided or used is never itself evidence that a Fact
 is correct.
 
-**[Planned]** Finding which knowledge a question needs belongs to the Query Agent. The Semantic Catalog does not
+Finding which knowledge a question needs belongs to the Query Agent. The Semantic Catalog does not
 guarantee to find conditions it was not asked for or to judge the safety of every question.
 
 ## Materialization
 
-**[Planned]** Reads at any past commit must not require replaying the log, so the following derivations are
+Reads at any past commit must not require replaying the log, so the following derivations are
 materialized and updated in the same commit as the Fact Events that change them:
 
 | Derived from the log | Materialized | Why |
 | --- | --- | --- |
-| Current state of each Fact Record | **[Planned]** Yes, the whole record, equal to folding the Fact's events | **[Planned]** Every write checks whether the next Fact Event is accepted, and current lists and review read it |
-| Presentable periods of each Fact | **[Planned]** Yes, as pairs of confirmation and retirement commits | **[Planned]** Used whenever eligible Facts are determined |
-| Selected and eligible Facts per Fact Address | **[Planned]** Yes, each with the commit range in which it holds | **[Planned]** Lets a Query Agent keep reading a past point without replay |
-| Content of a Fact Revision | **[Planned]** The current one, as part of the Fact Record; an earlier one is computed by applying the Fact's events up to it | **[Planned]** Catalog screens list and search current content; a past point needs earlier content only for Facts changed since, and keeping every version whole would copy the content at every event |
-| Whether a depended-on input has a newer observation | **[Planned]** No; compared against the latest observation of the same Input Resource | **[Planned]** Observations per Input Resource are ordered by commit |
+| Current state of each Fact Record | Yes, the whole record, equal to folding the Fact's events | Every write checks whether the next Fact Event is accepted, and current lists and review read it |
+| Presentable periods of each Fact | Yes, as pairs of confirmation and retirement commits | Used whenever eligible Facts are determined |
+| Selected and eligible Facts per Fact Address | Yes, each with the commit range in which it holds | Lets a Query Agent keep reading a past point without replay |
+| Content of a Fact Revision | The current one, as part of the Fact Record; an earlier one is computed by applying the Fact's events up to it | Catalog screens list and search current content; a past point needs earlier content only for Facts changed since, and keeping every version whole would copy the content at every event |
+| Whether a depended-on input has a newer observation | No; compared against the latest observation of the same Input Resource | Observations per Input Resource are ordered by commit |
 
-**[Planned]** The invariant that materialized records equal the result of replaying the log from empty is
+The invariant that materialized records equal the result of replaying the log from empty is
 mandatory, and it is checked by doing exactly that comparison (see
 [`storage.md`](storage.md#replay-check)).

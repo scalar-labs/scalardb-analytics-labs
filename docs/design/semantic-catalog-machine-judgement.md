@@ -10,7 +10,7 @@ always goes to a person. The policy evaluation model runs as its own build task,
 version are recorded.
 It reaches a language model through the Semantic Catalog's adapter (see
 [`../semantic-catalog/generators.md`](../semantic-catalog/generators.md#reaching-a-language-model)).
-**[Planned]** The application supplies the adapter and model a domain's workspace configuration
+The application supplies the adapter and model a domain's workspace configuration
 names.
 
 ## Rationale

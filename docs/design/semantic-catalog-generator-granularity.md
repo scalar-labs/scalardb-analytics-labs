@@ -1,9 +1,8 @@
 # What is the unit of a Semantic Catalog Generator?
 
-The schema-interpretation and data-check Generators, row and Field meaning inference, and
-analytical semantics inference implement this decision. **[Planned]** The other meaning-inference
-Generators, and running a Generator again
-after a rejection, correction, or retirement, are not implemented yet.
+The schema-interpretation, data-check, and meaning-inference Generators implement this decision.
+**[Planned]** Running a Generator again after a rejection, correction, or retirement is not
+implemented yet.
 
 ## Current answer
 

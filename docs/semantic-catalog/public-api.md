@@ -9,14 +9,14 @@ explained in [`construction.md`](construction.md#operations-that-add-records).
 
 ## What is exposed
 
-**[Planned]** Operations change the log, a build task, a review presentation record, a
+Operations change the log, a build task, a review presentation record, a
 translation, or a queued translation. Reads change nothing in the log; a read in a declared language other than the primary
 one requests the translations it found missing, which queues them outside the log and calls no
 model.
 Every call targets one domain, named by an identifier the application supplies and the Semantic
 Catalog treats as opaque.
 
-**[Planned]** The application calls these operations: registering an observation, submitting answers, resolving a
+The application calls these operations: registering an observation, submitting answers, resolving a
 conflict, setting a user policy version, running build tasks, resuming a build task, registering
 a review presentation, requesting translations, and running translations. Recording a Generator's
 results, evaluation by the policy evaluation model, and policy re-evaluation run only inside a build
@@ -24,35 +24,37 @@ task and are not exposed. The Semantic Catalog owns
 Generator output and the versions that produced it, and policy evaluation is its own judgement with
 nothing for the application to supply.
 
-**[Planned]** Running build tasks is separate from the operations that create them, because the application
-decides when they run. Every operation returns the build tasks it created or added a trigger to.
-Running them may call back into capabilities the application provides: SQL execution with scope and
-limits, name resolution from a Physical Catalog table to its current name, and re-retrieval of
-table metadata.
+Running build tasks is separate from the operations that create them, because the application
+decides when they run. Registering an observation when it records something, submitting answers,
+resolving a conflict, and setting a user policy version return the build tasks they created or
+added a trigger to.
+Running them may call back into capabilities the application provides, such as SQL execution with
+scope and limits. **[Planned]** They may also call back into name resolution from a Physical Catalog
+table to its current name, and re-retrieval of table metadata.
 
-**[Planned]** Operations on one domain are serializable; reads run concurrently with them and see only committed
+Operations on one domain are serializable; reads run concurrently with them and see only committed
 commits.
 
 ## Common contract
 
-**[Planned]** **URNs** pass as opaque strings. Callers never parse them. A caller passes only URNs obtained from
+**URNs** pass as opaque strings. Callers never parse them. A caller passes only URNs obtained from
 the API. Their text is built so a person can tell roughly what they name, but it is not a contract
 and carries no knowledge; exact names come from Facts (see
 [`record-model.md`](record-model.md#identity-and-urns)).
 
-**[Planned]** **Points.** A read takes either a Catalog Snapshot URN, meaning that commit, or "latest", meaning
+**Points.** A read takes either a Catalog Snapshot URN, meaning that commit, or "latest", meaning
 the last commit when the read is received. Every read returns the Catalog Snapshot URN it read, and
-the same URN always returns the same knowledge. Every operation returns the Catalog Snapshot URN of
-the commit it wrote, or says it wrote nothing, so a Query Agent can move to the point where
+the same URN always returns the same knowledge. Every operation that writes the log returns the
+commit it wrote, or says it wrote nothing, so a Query Agent can move to the point where
 knowledge it just confirmed is visible.
 
-**[Planned]** **Using party.** The application attaches the authenticated principal behind each call: a person,
-or a Query Agent registered by an administrator. Operations record the using party as
-the deciding party of answers and conflict resolutions and as the setter of policy versions. Reads
-and operation outputs mask dependencies and check references that Governance denies the using party:
-neither their URN nor their content is returned, only the fact that a hidden reference exists.
-Withholding URNs keeps the existence and names of hidden objects from leaking, without making the
-rest of the knowledge unusable.
+**Using party.** The application attaches the principal behind each call. **[Planned]** It is
+the authenticated principal: a person, or a Query Agent registered by an administrator. Operations
+record the using party as the deciding party of answers and conflict resolutions and as the setter
+of policy versions. **[Planned]** Reads and operation outputs mask dependencies and check references
+that Governance denies the using party: neither their URN nor their content is returned, only the
+fact that a hidden reference exists. **[Planned]** Withholding URNs keeps the existence and names
+of hidden objects from leaking, without making the rest of the knowledge unusable.
 
 **Language.** A read takes, optionally, the language to read in, one of the domain's
 declared languages (see [`languages.md`](languages.md#reading-in-a-language)); a language the
@@ -73,7 +75,7 @@ language; a caller translates a person's text first. Reading the domain's langua
 declared languages and the primary one, which is the recording language, so an agent can map a
 reader's request, such as "show it in English", to a language it can pass.
 
-**[Planned]** **Authority check.** Submitting answers and resolving a conflict take a reference to the result
+**Authority check.** Submitting answers and resolving a conflict take a reference to the result
 of checking the deciding party's authority. The value is opaque, recorded without interpretation,
 and required to be present. The application issues it (see
 [`../application.md`](../application.md#callers-and-authority)).
@@ -84,21 +86,23 @@ response was lost can be retried without applying it twice. The same identifier 
 input is invalid input. The record of call identifiers is written in the same transaction as the
 operation.
 
-**[Planned]** **Fact Revision content** is the shape every read returns for one Fact Revision:
+**Fact Revision content** is the shape every read returns for one Fact Revision:
 
-- **[Planned]** The Fact Revision, Fact, and Fact Address URNs, the value, the state at that version, and the
-  applicability scope as a description plus entity URNs.
-- **[Planned]** Dependency references. A Fact dependency is a Fact Revision URN, marked premise or replacement.
-  An input dependency is an Input Resource URN with an Input Observation URN, plus, for a physical
-  schema, the Physical Catalog table identifier and version that produced it.
+- The Fact Revision, Fact, and Fact Address URNs, the value, and the state at that version.
+  **[Planned]** The applicability scope as a description plus entity URNs.
+- Dependency references. A Fact dependency is a Fact URN with the Fact Revision URN used; whether
+  it is a premise or a replacement follows from the Fact Addresses. An input dependency is an Input
+  Resource URN with an Input Observation URN. **[Planned]** For a physical schema, it also carries
+  the Physical Catalog table identifier and version that produced it.
 - Inputs read and validation results. Each check carries its method, the items it examined, its
   result, its reference, and its basis. Validation items that no supporting check examined are
   listed as information; no range is reported that would call the rest of the value confirmed.
-- **[Planned]** Provenance: Generator, version, and build task.
-- **[Planned]** Confirmation path: inline machine judgement, the policy evaluation model with its version, or
-  human consent; the event it rests on; and the policy version.
-- **[Planned]** The deciding party when a person consented, the commit at which the Fact was last confirmed or
-  checked, and whether references are masked.
+- Provenance: Generator, version, and build task.
+- Confirmation path: machine judgement or human consent, and the event it rests on. **[Planned]**
+  The path also tells inline machine judgement from the policy evaluation model with its version,
+  and names the policy version.
+- The commit at which the Fact was last confirmed or checked. **[Planned]** The deciding party when
+  a person consented, and whether references are masked.
 
 Reads at a point add whether new candidates exist at the same Fact Address and whether any
 depended-on input has a newer observation. Where a read returns Fact Revision content as material
@@ -110,9 +114,9 @@ said and what it was said about. Expansion goes one level: the references of an 
 stay URNs, which a caller retrieves when it needs them, so a read stays bounded however long a
 chain of corrections grows.
 
-**[Planned]** **Errors.** A failed operation writes nothing, neither in the log nor outside it. A Generator
-failing inside a build task is not an error; the task is returned as `failed`. Errors have a kind,
-the identifier of their target, and a reason:
+**Errors.** A failed operation writes nothing, neither in the log nor outside it. A Generator
+failing inside a build task is not an error; the task is returned as `failed`. **[Planned]** Errors
+have a kind, the identifier of their target, and a reason:
 
 | Kind | When |
 | --- | --- |
@@ -130,7 +134,7 @@ output says so.
 
 ### Registering an observation
 
-**[Planned]** Registering an observation has two forms.
+Registering an observation has three forms.
 
 - *Table metadata*, passed by the application for each retrieved table, with the Physical Catalog
   table identifier and its current table metadata version. With it comes the table's Physical Catalog
@@ -159,9 +163,10 @@ output says so.
 
 ### Submitting answers
 
-**[Planned]** Submitting answers records one or more answers from one deciding party in one commit. Each answer
+Submitting answers records one or more answers from one deciding party in one commit. Each answer
 names the Fact, whether it answers a confirmation or a retirement proposal, the answer type, the
-wording (with the given value or condition for a correction), and the review presentation answered.
+wording (with the given value or condition for a correction), and the review presentation answered,
+if any.
 The output gives, per answer, its event and resulting transition or the reason for none. The reason
 is an unknown answer, a rejection or correction of a retirement proposal, unconfirmed dependencies,
 or a judgement already made by another path. The output also lists the feedback registered for each
@@ -171,21 +176,21 @@ so answers can reference it.
 
 ### Resolving a conflict
 
-**[Planned]** Resolving a conflict names the conflicting Fact Address, the chosen Fact, the passed-over Facts,
-the authority-check reference, the wording, and the review presentation. It returns the
-`resolve-conflict` record and the resulting selected Fact. If the eligible Facts changed through
+Resolving a conflict names the conflicting Fact Address, the chosen Fact, the passed-over Facts,
+the authority-check reference, the wording, and the review presentation, if any. It returns the
+commit it wrote, from which the chosen Fact is selected. If the eligible Facts changed through
 replacement or retirement since the presentation, it is not accepted, and the deciding party reads
 the new point before choosing.
 
 ### Setting a user policy version
 
-**[Planned]** Setting a user policy version takes the preset, the treatment of `declared-unenforced`, and the
+Setting a user policy version takes the preset, the treatment of `declared-unenforced`, and the
 semantics owner's reason, and returns the version's log record identifier and the re-evaluation
 build task. Beforehand, the application shows the semantics owner what the check below reports.
 
 ### Running build tasks and resuming a failed one
 
-**[Planned]** Running build tasks takes the domain's builder semaphore (see
+Running build tasks takes the domain's builder semaphore (see
 [`storage.md`](storage.md#writes-and-reads)): while one call holds it, another is not accepted. It first returns every task left `running` to `created`, since a stopped run wrote
 nothing, then runs `created` tasks one at a time, including those created while it runs. It reports
 each task as it finishes, `succeeded` or `failed`, with its result, the missing inputs when there
@@ -222,7 +227,7 @@ It writes nothing to the log.
 
 ### Registering a review presentation
 
-**[Planned]** Registering a review presentation records that a judgement was requested: the presentation kind, the
+Registering a review presentation records that a judgement was requested: the presentation kind, the
 target Facts with their Fact Addresses (several Fact Addresses may be presented together), the
 person asked, which need not be the using party, the time, and a reference to the screen or dialogue
 shown. It returns an identifier that answers and conflict resolutions reference. The Semantic
@@ -311,7 +316,7 @@ name, because they have no identity of their own; requesting all predicates retu
 
 ### Retrieving a Fact Revision
 
-**[Planned]** Retrieving a Fact Revision takes a Fact Revision URN, or a Fact URN and a point, and returns its
+Retrieving a Fact Revision takes a Fact Revision URN, or a Fact URN and a point, and returns its
 content, whether or not the Fact is currently selected. The citation for an answer to a question is
 the Fact Revision URNs used and the Catalog Snapshot URN read. The Query Agent returns these with
 its answer, and everything else, such as validation results and confirmation path, is retrievable
@@ -326,26 +331,28 @@ It returns the review items below that position (see
 [Reading along the hierarchy](#reading-along-the-hierarchy), with domain-wide items in a group of
 their own:
 
-- **[Planned]** Candidates whose latest evaluation requested consent, including those whose premises still await
+- Candidates whose latest evaluation requested consent, including those whose premises still await
   consent. Such an item is marked as resting on its premises and points to their items.
-- **[Planned]** Open retirement proposals whose latest evaluation requested consent.
-- **[Planned]** Conflicting Fact Addresses.
+- Open retirement proposals whose latest evaluation requested consent.
+- Conflicting Fact Addresses.
 
-**[Planned]** Items answered unknown without a new dependency reference since are excluded. Each item carries the
-evaluation that requested the judgement, with its review material, any earlier presentations of it,
-and the commit at which the need for judgement arose. Within a group, items are ordered by that
+Items answered unknown without a new dependency reference since are excluded. A candidate or
+retirement item carries the evaluation that requested the judgement, with its review material; a
+conflict item has no evaluation. Every item carries any earlier presentations of it and the commit
+at which the need for judgement arose. Within a group, items are ordered by that
 commit, which also lets a caller tell new items from ones it has already seen; a re-evaluation gives
 an item a newer commit, because its basis changed. The order is not a presentation order, which the
 interface decides.
 
 ### Retrieving build tasks
 
-**[Planned]** Retrieving build tasks returns, by identifier or filtered by state and kind, each task's state,
-kind, triggers, Generator and version, input versions, evaluation version, and result.
+Retrieving build tasks returns, by identifier or filtered by state, each task's state, kind,
+triggers, Generator, and result, which names the Generator version or the evaluation version.
+**[Planned]** It also filters by kind and returns each task's input versions.
 
 ### Checking a user policy version
 
-**[Planned]** Checking a user policy version evaluates a proposed setting at the latest point and returns the
+Checking a user policy version evaluates a proposed setting at the latest point and returns the
 current version, the number and URNs of candidates that would be adopted inline, those that would go
 to the policy evaluation model, whose decisions are known only by running it, and the point
 evaluated. A commit between this read and setting the version can change the actual outcome.
@@ -362,14 +369,15 @@ evaluated. A commit between this read and setting the version can change the act
    be checked against data, so under `auto` it is not confirmed yet: a confirmed-only read leaves it
    out, and the Query Agent, which requested that predicate and did not receive it, asks for
    unconfirmed knowledge and receives it as awaiting judgement with the candidate awaiting consent.
-4. **[Planned]** **Judge.** If the user is a deciding party, the Query Agent registers a review presentation and
-   the user consents through a call made as themselves, since the agent's own principal cannot
-   confirm; the Query Agent then rereads at the returned point. Otherwise confirmation waits for the
+4. **Judge.** If the user is a deciding party, the Query Agent registers a review presentation and
+   the user consents; the Query Agent then rereads at the returned point. **[Planned]** The user
+   consents through a call made as themselves, since the agent's own principal cannot confirm.
+   Otherwise confirmation waits for the
    semantics owner, and the Query Agent proceeds with unconfirmed knowledge only if the user
    explicitly asks.
 5. **Cite.** The Query Agent returns the Fact Revision URNs it used and the Catalog Snapshot URN it
    read with its answer.
 
-**[Planned]** When requested knowledge is missing, the Query Agent registers usage feedback whose purpose is
-composing a query, with a summary of what the question needed, and the application runs the build
-tasks returned, so Generators produce candidates on the spot.
+When requested knowledge is missing, the Query Agent registers usage feedback whose purpose is
+composing a query, with a summary of what the question needed. **[Planned]** The application runs
+the build tasks returned, so Generators produce candidates on the spot.

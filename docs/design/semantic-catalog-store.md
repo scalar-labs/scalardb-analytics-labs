@@ -1,11 +1,9 @@
 # Where does the Semantic Catalog store its records?
 
-**[Planned]** This decision is accepted but not implemented yet.
-
 ## Current answer
 
 In its own `semantic_catalog` schema inside the Physical Catalog's PostgreSQL database, accessed
-directly through Spring Data JDBC and JDBC rather than through ScalarDB. The Physical Catalog and
+directly through Spring JDBC rather than through ScalarDB. The Physical Catalog and
 the Semantic Catalog share the database, keep separate schemas, and never read each other's.
 
 ## Rationale
