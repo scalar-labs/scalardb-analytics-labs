@@ -17,6 +17,9 @@ public final class GeneratorCases {
         new ConceptInferenceCase(),
         new CorrespondenceInferenceCase(),
         new CorrespondenceWithoutJudgementCase(),
-        new RejectedCorrespondenceCase());
+        new RejectedCorrespondenceCase(),
+        new AnalyticalSemanticsCase(),
+        new CorrectionInterpretationCase(),
+        new RowConceptCorrectionCase());
   }
 }
